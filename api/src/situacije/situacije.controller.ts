@@ -1,0 +1,49 @@
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Res, UseGuards } from "@nestjs/common";
+import type { Response } from "express";
+import { JwtAuthGuard } from "../auth/jwt-auth.guard";
+import { SituacijeService } from "./situacije.service";
+import { SituacijaPdfExportService } from "./situacija-pdf-export.service";
+import { CreateSituacijaDto } from "./dto/create-situacija.dto";
+
+/** Situacije su isključivo firmin koncept (ugovor sa klijentom) - uvijek iza prijave. */
+@Controller()
+@UseGuards(JwtAuthGuard)
+export class SituacijeController {
+  constructor(
+    private readonly situacijeService: SituacijeService,
+    private readonly pdfExportService: SituacijaPdfExportService,
+  ) {}
+
+  @Post("predracuni/:predracunId/situacije")
+  create(@Param("predracunId") predracunId: string, @Body() dto: CreateSituacijaDto) {
+    return this.situacijeService.create(predracunId, dto);
+  }
+
+  @Get("predracuni/:predracunId/situacije")
+  findAllZaPredracun(@Param("predracunId") predracunId: string) {
+    return this.situacijeService.findAllZaPredracun(predracunId);
+  }
+
+  @Get("situacije/:id")
+  findOne(@Param("id") id: string) {
+    return this.situacijeService.findOne(id);
+  }
+
+  @Delete("situacije/:id")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async remove(@Param("id") id: string) {
+    await this.situacijeService.remove(id);
+  }
+
+  @Get("situacije/:id/export/pdf")
+  async exportPdf(@Param("id") id: string, @Res() res: Response) {
+    const situacija = await this.situacijeService.getRawForExport(id);
+    const pdf = await this.pdfExportService.generisiPdf(situacija);
+    const naziv = `Situacija-${situacija.broj}-${situacija.predracun.broj}.pdf`;
+    res.set({
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="${naziv}"`,
+    });
+    res.send(pdf);
+  }
+}

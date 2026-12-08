@@ -1,0 +1,42 @@
+import { Body, Controller, Get, Post, Req, Res, UnauthorizedException, UseGuards } from "@nestjs/common";
+import type { Response } from "express";
+import { AuthService } from "./auth.service";
+import { JwtAuthGuard, ZaposlenikZahtjev } from "./jwt-auth.guard";
+import { LoginDto } from "./dto/login.dto";
+
+const COOKIE_IME = "token";
+const COOKIE_TRAJANJE_MS = 7 * 24 * 60 * 60 * 1000; // 7 dana
+
+@Controller("auth")
+export class AuthController {
+  constructor(private readonly authService: AuthService) {}
+
+  @Post("prijava")
+  async prijava(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
+    const { token, zaposlenik } = await this.authService.prijava(dto.email, dto.lozinka);
+    res.cookie(COOKIE_IME, token, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: COOKIE_TRAJANJE_MS,
+      path: "/",
+    });
+    return zaposlenik;
+  }
+
+  @Post("odjava")
+  odjava(@Res({ passthrough: true }) res: Response) {
+    res.clearCookie(COOKIE_IME, { path: "/" });
+    return { poruka: "Odjavljeni ste." };
+  }
+
+  @Get("ja")
+  @UseGuards(JwtAuthGuard)
+  async ja(@Req() req: ZaposlenikZahtjev) {
+    const zaposlenik = await this.authService.nadjiPoId(req.zaposlenik!.id);
+    if (!zaposlenik) {
+      throw new UnauthorizedException("Nalog više ne postoji.");
+    }
+    return zaposlenik;
+  }
+}

@@ -1,0 +1,280 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TipResursa {
+  MATERIJAL
+  RAD
+  MASINA
+}
+
+/// NACRT - predračun se uređuje i prati kaskadne izmjene cijena resursa.
+/// IZDAT - predračun je predat klijentu, zaključan za sve izmjene i izuzet
+/// iz kaskadnog preračunavanja cijena (vidi PredracuniService).
+enum StatusPredracuna {
+  NACRT
+  IZDAT
+}
+
+/// PRIVREMENA - periodična (npr. mjesečna) situacija za izvedene radove.
+/// OKONCANA - završni obračun po dovršetku svih radova na predračunu.
+enum TipSituacije {
+  PRIVREMENA
+  OKONCANA
+}
+
+/// Resurs (materijal, rad ili mašina) sa jediničnom cijenom.
+/// DEMO podaci - provjeriti prije stvarne upotrebe.
+model Resurs {
+  id              String     @id @default(cuid())
+  tip             TipResursa
+  sifra           String     @unique
+  naziv           String
+  jedinica        String
+  cijena          Decimal    @db.Decimal(14, 2)
+  /// Kada je cijena zadnji put potvrđena/promijenjena - koristi se za
+  /// upozorenje o "zastarjeloj" cijeni u CijenePanel-u.
+  cijenaAzurirana DateTime   @default(now())
+  /// Slobodan tekst - odakle cijena dolazi (npr. "Ponuda dobavljača X, 11/2026").
+  izvorCijene     String?
+  demo            Boolean    @default(true)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  stavkeNormativa StavkaNormativa[]
+
+  @@map("resursi")
+}
+
+/// Normativ (pozicija rada) sa opisom i grupom radova.
+/// DEMO podaci - provjeriti prije stvarne upotrebe.
+model Normativ {
+  id          String   @id @default(cuid())
+  sifra       String   @unique
+  naziv       String
+  opis        String?
+  jedinica    String
+  grupaRadova String
+  demo        Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  stavkeNormativa  StavkaNormativa[]
+  stavkePredracuna StavkaPredracuna[]
+
+  @@map("normativi")
+}
+
+/// Utrošak jednog resursa po jedinici mjere normativa.
+model StavkaNormativa {
+  id         String  @id @default(cuid())
+  normativId String
+  resursId   String
+  utrosak    Decimal @db.Decimal(14, 4)
+
+  normativ Normativ @relation(fields: [normativId], references: [id], onDelete: Cascade)
+  resurs   Resurs   @relation(fields: [resursId], references: [id], onDelete: Restrict)
+
+  @@unique([normativId, resursId])
+  @@map("stavke_normativa")
+}
+
+/// Predračun građevinskih radova.
+model Predracun {
+  id               String           @id @default(cuid())
+  broj             String           @unique
+  nazivObjekta     String
+  investitor       String
+  datum            DateTime
+  koeficijent      Decimal          @db.Decimal(6, 4) @default(1.075)
+  status           StatusPredracuna @default(NACRT)
+  /// Procenat avansa (npr. 30.00) - opciono, uslov ugovora. Zamrzava se pri IZDAT.
+  avansProcenat      Decimal?       @db.Decimal(5, 2)
+  /// Procenat zadržane garancije po situaciji (npr. 5.00) - opciono.
+  garancijaProcenat  Decimal?       @db.Decimal(5, 2)
+  /// Javni predračun (napravljen bez prijave, za poređenje cijena) - nema
+  /// situacije, izdavanje ni avans/garanciju; ne pojavljuje se u firminoj listi.
+  javni            Boolean          @default(false)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  stavke       StavkaPredracuna[]
+  situacije    Situacija[]
+  racuni       Racun[]
+  dnevnikUnosi DnevnikUnos[]
+
+  @@map("predracuni")
+}
+
+/// Stavka (pozicija) u predračunu - bazirana na normativu ili ručno unesena.
+model StavkaPredracuna {
+  id            String   @id @default(cuid())
+  predracunId   String
+  normativId    String?
+  rb            Int
+  sifra         String
+  opis          String
+  jedinica      String
+  grupaRadova   String
+  kolicina      Decimal  @db.Decimal(14, 3)
+  jedinicnaCijena Decimal @db.Decimal(14, 2)
+  ukupno        Decimal  @db.Decimal(14, 2)
+  rucnaStavka   Boolean  @default(false)
+  koeficijent   Decimal  @db.Decimal(6, 4) @default(1.075)
+
+  /// Raščlana direktnog troška (materijal/rad/mašine) - koristi se za bočni
+  /// panel "Analiza cijene". Za pozicije iz normativa u NACRT predračunu se
+  /// kaskadno ažurira kad se promijeni cijena korištenog resursa (vidi
+  /// PredracuniService.preracunajStavkeZaResurse) - nije trajan snapshot kao
+  /// koeficijent. Null za ručne stavke.
+  trosakMaterijal Decimal? @db.Decimal(14, 2)
+  trosakRad       Decimal? @db.Decimal(14, 2)
+  trosakMasine    Decimal? @db.Decimal(14, 2)
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  predracun Predracun @relation(fields: [predracunId], references: [id], onDelete: Cascade)
+  normativ  Normativ? @relation(fields: [normativId], references: [id], onDelete: SetNull)
+  stavkeSituacije StavkaSituacije[]
+
+  @@map("stavke_predracuna")
+}
+
+/// Situacija (privremena ili okončana) - periodični/završni obračun izvedenih
+/// radova za IZDAT predračun. Jednom kreirana je istorijski dokument (nema
+/// izmjene) - briše se samo posljednja po predračunu, da se ne pokvari
+/// kumulativni lanac izvršenja.
+model Situacija {
+  id          String       @id @default(cuid())
+  predracunId String
+  /// Redni broj situacije unutar predračuna (1, 2, 3...).
+  broj        Int
+  tip         TipSituacije
+  datum       DateTime     @default(now())
+  periodOd    DateTime?
+  periodDo    DateTime?
+  napomena    String?
+
+  ukupnoBezPdv             Decimal @db.Decimal(14, 2)
+  pdv                      Decimal @db.Decimal(14, 2)
+  ukupnoSaPdv              Decimal @db.Decimal(14, 2)
+  avansOdbijenOvajPut      Decimal @db.Decimal(14, 2) @default(0)
+  garancijaZadrzanaOvajPut Decimal @db.Decimal(14, 2) @default(0)
+  zaIsplatu                Decimal @db.Decimal(14, 2)
+
+  createdAt DateTime @default(now())
+
+  predracun Predracun         @relation(fields: [predracunId], references: [id], onDelete: Cascade)
+  stavke    StavkaSituacije[]
+  racun     Racun?
+
+  @@unique([predracunId, broj])
+  @@map("situacije")
+}
+
+/// Izvedena količina jedne pozicije predračuna u okviru jedne situacije.
+model StavkaSituacije {
+  id                  String  @id @default(cuid())
+  situacijaId         String
+  stavkaPredracunaId  String
+  izvedenoOvajPut     Decimal @db.Decimal(14, 3)
+  /// Kumulativno izvedeno za ovu stavku zaključno sa ovom situacijom.
+  kumulativnoIzvedeno Decimal @db.Decimal(14, 3)
+  /// Jedinična cijena stavke predračuna u trenutku kreiranja situacije (snapshot).
+  jedinicnaCijena     Decimal @db.Decimal(14, 2)
+  iznosOvajPut        Decimal @db.Decimal(14, 2)
+  iznosKumulativno    Decimal @db.Decimal(14, 2)
+
+  situacija        Situacija        @relation(fields: [situacijaId], references: [id], onDelete: Cascade)
+  stavkaPredracuna StavkaPredracuna @relation(fields: [stavkaPredracunaId], references: [id], onDelete: Restrict)
+
+  @@unique([situacijaId, stavkaPredracunaId])
+  @@map("stavke_situacije")
+}
+
+/// Zaposlenik firme - jedina vrsta naloga, bez sistema uloga/dozvola.
+/// Nalozi se kreiraju samo od strane nekog ko je već prijavljen (vidi
+/// ZaposleniciModule) ili preko seed skripte - nema javne registracije.
+model Zaposlenik {
+  id          String   @id @default(cuid())
+  email       String   @unique
+  lozinkaHash String
+  ime         String
+  createdAt   DateTime @default(now())
+
+  @@map("zaposlenici")
+}
+
+/// Članak za javnu sekciju "Korisne informacije" (sadržaj stiže iz literature).
+/// DEMO - privremeni placeholder tekstovi dok ne stigne stvarni sadržaj.
+model Clanak {
+  id         String   @id @default(cuid())
+  naslov     String
+  kategorija String
+  sadrzaj    String   @db.Text
+  objavljen  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("clanci")
+}
+
+/// Status plaćanja fiskalnog računa izdatog na osnovu situacije.
+enum StatusRacuna {
+  NEPLACEN
+  DJELIMICNO_PLACEN
+  PLACEN
+}
+
+/// Fiskalni dokument (faktura) izdat na osnovu situacije - odvojen od tehničkog
+/// obračuna (situacija) kao u stvarnoj praksi građevinskih firmi u BiH. Jedna
+/// situacija ima najviše jedan račun.
+model Racun {
+  id            String       @id @default(cuid())
+  situacijaId   String       @unique
+  predracunId   String
+  broj          String       @unique
+  datum         DateTime     @default(now())
+  rokPlacanja   DateTime?
+  /// Snapshot situacija.zaIsplatu u trenutku izdavanja računa.
+  iznos         Decimal      @db.Decimal(14, 2)
+  status        StatusRacuna @default(NEPLACEN)
+  placenoIznos  Decimal      @db.Decimal(14, 2) @default(0)
+  napomena      String?
+  createdAt     DateTime     @default(now())
+
+  situacija Situacija @relation(fields: [situacijaId], references: [id], onDelete: Restrict)
+  predracun Predracun @relation(fields: [predracunId], references: [id], onDelete: Cascade)
+
+  @@map("racuni")
+}
+
+/// Dnevnik radova (praktična, pojednostavljena verzija građevinskog dnevnika) -
+/// hronološka, append-only evidencija po projektu. Ne zamjenjuje pravno
+/// obavezujući papirni građevinski dnevnik propisan pravilnikom - vidi README.
+model DnevnikUnos {
+  id                 String   @id @default(cuid())
+  predracunId        String
+  datum              DateTime @default(now())
+  vremenskiUslovi    String?
+  brojRadnika        Int?
+  mehanizacija       String?
+  opisRadova         String
+  materijalIsporucen String?
+  napomena           String?
+  /// Snapshot imena zaposlenika koji je napravio unos (ne FK - istorijski zapis
+  /// ostaje tačan i ako se zaposlenik kasnije preimenuje/ukloni).
+  autor              String
+  createdAt          DateTime @default(now())
+
+  predracun Predracun @relation(fields: [predracunId], references: [id], onDelete: Cascade)
+
+  @@map("dnevnik_unosi")
+}

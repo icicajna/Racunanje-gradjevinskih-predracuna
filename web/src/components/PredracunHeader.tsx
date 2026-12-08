@@ -1,0 +1,265 @@
+import { useEffect, useRef, useState } from "react";
+import { Loader2, CheckCircle2, Lock, Unlock, Receipt } from "lucide-react";
+import type { UseMutationResult } from "@tanstack/react-query";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import type { PredracunDto } from "@/api/types";
+import { datumZaInput } from "@/lib/format";
+
+type HeaderPatch = Partial<{
+  nazivObjekta: string;
+  investitor: string;
+  datum: string;
+  koeficijent: string;
+  avansProcenat: string;
+  garancijaProcenat: string;
+}>;
+
+interface PredracunHeaderProps {
+  predracun: PredracunDto;
+  updateHeader: UseMutationResult<PredracunDto, unknown, HeaderPatch>;
+  izdaj?: UseMutationResult<PredracunDto, unknown, void>;
+  vratiUIzradu?: UseMutationResult<PredracunDto, unknown, void>;
+  onOtvoriSituacije?: () => void;
+  /** Javni predračun (bez prijave) - nema status/situacije/izdavanje/avans/garanciju. */
+  javni?: boolean;
+}
+
+export function PredracunHeader({
+  predracun,
+  updateHeader,
+  izdaj,
+  vratiUIzradu,
+  onOtvoriSituacije,
+  javni = false,
+}: PredracunHeaderProps) {
+  const izdat = !javni && predracun.status === "IZDAT";
+  const [naziv, setNaziv] = useState(predracun.nazivObjekta);
+  const [investitor, setInvestitor] = useState(predracun.investitor);
+  const [datum, setDatum] = useState(datumZaInput(predracun.datum));
+  const [koeficijent, setKoeficijent] = useState(predracun.koeficijent);
+  const [avansProcenat, setAvansProcenat] = useState(predracun.avansProcenat ?? "");
+  const [garancijaProcenat, setGarancijaProcenat] = useState(predracun.garancijaProcenat ?? "");
+  const [saving, setSaving] = useState(false);
+  const [potvrdaOtvorena, setPotvrdaOtvorena] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const cekaUpis = useRef<HeaderPatch>({});
+
+  useEffect(() => {
+    setNaziv(predracun.nazivObjekta);
+    setInvestitor(predracun.investitor);
+    setDatum(datumZaInput(predracun.datum));
+    setKoeficijent(predracun.koeficijent);
+    setAvansProcenat(predracun.avansProcenat ?? "");
+    setGarancijaProcenat(predracun.garancijaProcenat ?? "");
+  }, [predracun.id]);
+
+  function scheduleSave(patch: HeaderPatch) {
+    // Spoji sa već zakazanim izmjenama (ne zamijeni) - inače brza izmjena dva
+    // polja unutar debounce prozora briše prethodno polje iz zahtjeva.
+    cekaUpis.current = { ...cekaUpis.current, ...patch };
+    setSaving(true);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      const zaSlanje = cekaUpis.current;
+      cekaUpis.current = {};
+      updateHeader.mutate(zaSlanje, { onSettled: () => setSaving(false) });
+    }, 600);
+  }
+
+  return (
+    <section className="rounded-lg border bg-card p-5" aria-label="Zaglavlje predračuna">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-3">
+          <span className="rounded-md bg-primary/10 px-2.5 py-1 text-sm font-semibold text-primary">
+            {predracun.broj}
+          </span>
+          {izdat ? (
+            <span className="flex items-center gap-1 rounded-md bg-blue-100 px-2.5 py-1 text-sm font-semibold text-blue-800">
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              Izdato
+            </span>
+          ) : (
+            <div className="flex items-center gap-1.5 text-sm text-muted-foreground" aria-live="polite">
+              {saving ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  Čuva se…
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="h-3.5 w-3.5 text-green-600" aria-hidden="true" />
+                  Sačuvano
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        {!javni && (
+          <div className="flex items-center gap-2">
+            {izdat && onOtvoriSituacije && (
+              <Button variant="outline" size="sm" onClick={onOtvoriSituacije}>
+                <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
+                Situacije
+              </Button>
+            )}
+            {izdat ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => vratiUIzradu?.mutate()}
+                disabled={vratiUIzradu?.isPending}
+              >
+                <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
+                Vrati u izradu
+              </Button>
+            ) : (
+              <Button variant="outline" size="sm" onClick={() => setPotvrdaOtvorena(true)}>
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                Izdaj predračun
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="space-y-1.5">
+          <Label htmlFor="nazivObjekta">Naziv objekta</Label>
+          <Input
+            id="nazivObjekta"
+            value={naziv}
+            disabled={izdat}
+            onChange={(e) => {
+              setNaziv(e.target.value);
+              scheduleSave({ nazivObjekta: e.target.value });
+            }}
+            placeholder="Npr. Stambeni objekat - Faza I"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="investitor">Investitor</Label>
+          <Input
+            id="investitor"
+            value={investitor}
+            disabled={izdat}
+            onChange={(e) => {
+              setInvestitor(e.target.value);
+              scheduleSave({ investitor: e.target.value });
+            }}
+            placeholder="Naziv investitora"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="datum">Datum</Label>
+          <Input
+            id="datum"
+            type="date"
+            value={datum}
+            disabled={izdat}
+            onChange={(e) => {
+              setDatum(e.target.value);
+              scheduleSave({ datum: e.target.value });
+            }}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="koeficijent">Koeficijent režije i dobiti</Label>
+          <Input
+            id="koeficijent"
+            type="number"
+            step="0.001"
+            min="0"
+            value={koeficijent}
+            disabled={izdat}
+            onChange={(e) => {
+              setKoeficijent(e.target.value);
+              if (e.target.value) scheduleSave({ koeficijent: e.target.value });
+            }}
+            aria-describedby="koeficijent-opis"
+          />
+          <p id="koeficijent-opis" className="text-xs text-muted-foreground">
+            Primjenjuje se na nove pozicije iz normativa (npr. 1,075).
+          </p>
+        </div>
+        {!javni && (
+          <>
+            <div className="space-y-1.5">
+              <Label htmlFor="avansProcenat">Avans %</Label>
+              <Input
+                id="avansProcenat"
+                type="number"
+                step="0.01"
+                min="0"
+                max="100"
+                value={avansProcenat}
+                disabled={izdat}
+                placeholder="npr. 30"
+                onChange={(e) => {
+                  setAvansProcenat(e.target.value);
+                  if (e.target.value) scheduleSave({ avansProcenat: e.target.value });
+                }}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="garancijaProcenat">Garancija %</Label>
+              <Input
+                id="garancijaProcenat"
+                type="number"
+                step="0.01"
+                min="0"
+                max="100"
+                value={garancijaProcenat}
+                disabled={izdat}
+                placeholder="npr. 5"
+                onChange={(e) => {
+                  setGarancijaProcenat(e.target.value);
+                  if (e.target.value) scheduleSave({ garancijaProcenat: e.target.value });
+                }}
+              />
+              <p className="text-xs text-muted-foreground">Uslovi za situacije - podesiti prije izdavanja.</p>
+            </div>
+          </>
+        )}
+      </div>
+
+      {!javni && (
+      <Dialog open={potvrdaOtvorena} onOpenChange={setPotvrdaOtvorena}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Izdati predračun?</DialogTitle>
+            <DialogDescription>
+              Predračun <strong>{predracun.broj}</strong> će biti zaključan za sve izmjene (zaglavlje,
+              stavke, cijene) i izuzet iz budućih ažuriranja cijena resursa - kao predat klijentu dokument.
+              Kasnije ga možete vratiti u izradu ako zatreba revizija.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPotvrdaOtvorena(false)}>
+              Odustani
+            </Button>
+            <Button
+              onClick={() => {
+                izdaj?.mutate();
+                setPotvrdaOtvorena(false);
+              }}
+            >
+              Izdaj predračun
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      )}
+    </section>
+  );
+}

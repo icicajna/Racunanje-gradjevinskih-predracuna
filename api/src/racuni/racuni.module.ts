@@ -1,0 +1,12 @@
+import { Module } from "@nestjs/common";
+import { ObracunModule } from "../obracun/obracun.module";
+import { RacuniController } from "./racuni.controller";
+import { RacuniService } from "./racuni.service";
+import { RacunPdfExportService } from "./racun-pdf-export.service";
+
+@Module({
+  imports: [ObracunModule],
+  controllers: [RacuniController],
+  providers: [RacuniService, RacunPdfExportService],
+})
+export class RacuniModule {}
