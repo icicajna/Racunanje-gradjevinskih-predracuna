@@ -8,6 +8,19 @@ import { PromijeniLozinkuDto } from "./dto/promijeni-lozinku.dto";
 const COOKIE_IME = "token";
 const COOKIE_TRAJANJE_MS = 7 * 24 * 60 * 60 * 1000; // 7 dana
 
+/**
+ * U produkciji su web (Vercel) i API (Render) na različitim domenima, pa kolačić
+ * mora biti SameSite=None + Secure da bi ga preglednik slao uz cross-site zahtjeve.
+ * Lokalno (http://localhost) koristimo Lax jer None zahtijeva HTTPS.
+ */
+const PRODUKCIJA = process.env.NODE_ENV === "production";
+const COOKIE_OPCIJE = {
+  httpOnly: true,
+  sameSite: PRODUKCIJA ? ("none" as const) : ("lax" as const),
+  secure: PRODUKCIJA,
+  path: "/",
+};
+
 @Controller("auth")
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
@@ -15,19 +28,13 @@ export class AuthController {
   @Post("prijava")
   async prijava(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
     const { token, zaposlenik } = await this.authService.prijava(dto.email, dto.lozinka);
-    res.cookie(COOKIE_IME, token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      maxAge: COOKIE_TRAJANJE_MS,
-      path: "/",
-    });
+    res.cookie(COOKIE_IME, token, { ...COOKIE_OPCIJE, maxAge: COOKIE_TRAJANJE_MS });
     return zaposlenik;
   }
 
   @Post("odjava")
   odjava(@Res({ passthrough: true }) res: Response) {
-    res.clearCookie(COOKIE_IME, { path: "/" });
+    res.clearCookie(COOKIE_IME, COOKIE_OPCIJE);
     return { poruka: "Odjavljeni ste." };
   }
 

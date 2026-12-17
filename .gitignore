@@ -7,6 +7,9 @@ coverage/
 *.log
 .DS_Store
 
+# README se ne push-uje (po želji korisnika)
+README.md
+
 # Lokalni podaci normativa i izvorne baze - OSTAJE LOKALNO, ne ide na GitHub
 Normativi.Normativi.json
 *.mdb
