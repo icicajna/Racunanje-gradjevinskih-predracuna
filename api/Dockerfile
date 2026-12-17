@@ -38,4 +38,6 @@ COPY tsconfig.json ./
 
 EXPOSE 3001
 
-CMD ["sh", "-c", "npx prisma migrate deploy && npx prisma db seed && node dist/main.js"]
+# Migracije se primjenjuju pri svakom startu (idempotentno). Seed se NE pokreće u
+# produkciji (ima demo podatke/demo nalog) - pokreni ga ručno samo lokalno po potrebi.
+CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]
