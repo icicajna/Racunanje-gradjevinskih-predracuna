@@ -45,7 +45,11 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     throw new ApiError(res.status, poruka);
   }
   if (res.status === 204) return undefined as T;
-  return res.json();
+  // Neki endpointi vraćaju 200 s PRAZNIM tijelom kad nema podatka (npr.
+  // /predracuni/najnoviji kad još nema nijednog predračuna). res.json() bi na
+  // praznom tijelu bacio grešku, pa prazno tijelo tretiramo kao null.
+  const tekst = await res.text();
+  return (tekst ? JSON.parse(tekst) : null) as T;
 }
 
 export const api = {
