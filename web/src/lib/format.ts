@@ -33,6 +33,20 @@ export function datumZaInput(date: Date | string): string {
   return `${godina}-${mjesec}-${dan}`;
 }
 
+/**
+ * Prikazuje naziv sa samo prvim velikim slovom. Ako string već sadrži mala
+ * slova (npr. "Radnik KV", "Pripremni radovi") ostavlja ga netaknutim da se
+ * sačuvaju skraćenice; konvertuje samo nazive pisane SVE VELIKIM slovima
+ * (npr. "ZEMLJANI RADOVI" -> "Zemljani radovi"). Ne mijenja podatke u bazi.
+ */
+export function sentenceCase(s: string | null | undefined): string {
+  if (!s) return "";
+  const t = s.trim();
+  if (/\p{Ll}/u.test(t)) return t;
+  const malim = t.toLocaleLowerCase("bs");
+  return malim.charAt(0).toLocaleUpperCase("bs") + malim.slice(1);
+}
+
 /** Parsira bosanski unos broja ("1.234,56" ili "1234.56") u standardni decimalni string. */
 export function parsirajBroj(input: string): string {
   const ociscen = input.trim().replace(/\./g, "").replace(",", ".");

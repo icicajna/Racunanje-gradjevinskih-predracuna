@@ -7,6 +7,7 @@ import type {
   DnevnikUnosDto,
   NormativDetalji,
   NormativSearchRezultat,
+  StabloCvor,
   PredracunDto,
   PredracunListItemDto,
   RacunDto,
@@ -50,6 +51,19 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 export const api = {
   searchNormativi: (q: string) =>
     request<NormativSearchRezultat[]>(`/normativi/search?q=${encodeURIComponent(q)}`),
+
+  // Hijerarhijski pregled (drill-down)
+  normativiVrste: () => request<StabloCvor[]>(`/normativi/stablo/vrste`),
+  normativiPoglavlja: (vrsta: string) =>
+    request<StabloCvor[]>(`/normativi/stablo/poglavlja?vrsta=${encodeURIComponent(vrsta)}`),
+  normativiGrupe: (vrsta: string, poglavlje: string) =>
+    request<StabloCvor[]>(
+      `/normativi/stablo/grupe?vrsta=${encodeURIComponent(vrsta)}&poglavlje=${encodeURIComponent(poglavlje)}`,
+    ),
+  normativiOperacije: (vrsta: string, poglavlje: string, grupe: string) =>
+    request<NormativSearchRezultat[]>(
+      `/normativi/stablo/operacije?vrsta=${encodeURIComponent(vrsta)}&poglavlje=${encodeURIComponent(poglavlje)}&grupe=${encodeURIComponent(grupe)}`,
+    ),
 
   getNormativ: (sifra: string) => request<NormativDetalji>(`/normativi/${encodeURIComponent(sifra)}`),
 
@@ -174,6 +188,11 @@ export const api = {
       request<ZaposlenikDto>(`/auth/prijava`, { method: "POST", body: JSON.stringify({ email, lozinka }) }),
     odjava: () => request<{ poruka: string }>(`/auth/odjava`, { method: "POST" }),
     ja: () => request<ZaposlenikDto>(`/auth/ja`),
+    promijeniLozinku: (staraLozinka: string, novaLozinka: string) =>
+      request<{ poruka: string }>(`/auth/promijeni-lozinku`, {
+        method: "POST",
+        body: JSON.stringify({ staraLozinka, novaLozinka }),
+      }),
   },
 
   zaposlenici: {

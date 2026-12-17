@@ -7,6 +7,14 @@ type PredracunSaStavkama = Predracun & { stavke: StavkaPredracuna[] };
 
 const KM_FORMAT = '#,##0.00 "KM"';
 
+/** "ZEMLJANI RADOVI" -> "Zemljani radovi"; nazive sa malim slovima ostavlja. */
+function sentenceCase(value: string): string {
+  const t = (value ?? "").trim();
+  if (!t) return "";
+  if (/\p{Ll}/u.test(t)) return t;
+  return t.charAt(0).toLocaleUpperCase("bs") + t.slice(1).toLocaleLowerCase("bs");
+}
+
 @Injectable()
 export class ExcelExportService {
   async generisiExcel(predracun: PredracunSaStavkama): Promise<Buffer> {
@@ -15,7 +23,7 @@ export class ExcelExportService {
     workbook.created = new Date();
 
     const sheet = workbook.addWorksheet("Predračun", {
-      views: [{ state: "frozen", ySplit: 8 }],
+      views: [{ state: "frozen", ySplit: 7 }],
     });
 
     sheet.columns = [
@@ -32,25 +40,20 @@ export class ExcelExportService {
     sheet.getCell("A1").value = "PREDRAČUN GRAĐEVINSKIH RADOVA";
     sheet.getCell("A1").font = { bold: true, size: 14 };
 
-    sheet.mergeCells("A2:G2");
-    sheet.getCell("A2").value =
-      "DEMO normativi - podaci u ovom predračunu zasnovani su na probnim normativima koje treba provjeriti prije stvarne upotrebe.";
-    sheet.getCell("A2").font = { italic: true, size: 9, color: { argb: "FF92400E" } };
+    sheet.getCell("A2").value = "Broj predračuna:";
+    sheet.getCell("B2").value = predracun.broj;
+    sheet.getCell("A3").value = "Naziv objekta:";
+    sheet.getCell("B3").value = predracun.nazivObjekta || "-";
+    sheet.getCell("D3").value = "Investitor:";
+    sheet.getCell("E3").value = predracun.investitor || "-";
+    sheet.getCell("A4").value = "Datum:";
+    sheet.getCell("B4").value = formatirajDatum(predracun.datum);
 
-    sheet.getCell("A3").value = "Broj predračuna:";
-    sheet.getCell("B3").value = predracun.broj;
-    sheet.getCell("A4").value = "Naziv objekta:";
-    sheet.getCell("B4").value = predracun.nazivObjekta || "-";
-    sheet.getCell("D4").value = "Investitor:";
-    sheet.getCell("E4").value = predracun.investitor || "-";
-    sheet.getCell("A5").value = "Datum:";
-    sheet.getCell("B5").value = formatirajDatum(predracun.datum);
-
-    ["A3", "A4", "A5", "D4"].forEach((addr) => {
+    ["A2", "A3", "A4", "D3"].forEach((addr) => {
       sheet.getCell(addr).font = { bold: true };
     });
 
-    const headerRow = sheet.getRow(7);
+    const headerRow = sheet.getRow(6);
     headerRow.values = ["Rb", "Šifra", "Opis pozicije", "JM", "Količina", "Jedinična cijena", "Ukupno"];
     headerRow.font = { bold: true };
     headerRow.eachCell((cell) => {
@@ -58,7 +61,7 @@ export class ExcelExportService {
       cell.border = { bottom: { style: "thin" } };
     });
 
-    let currentRow = 8;
+    let currentRow = 7;
     const grupe = new Map<string, StavkaPredracuna[]>();
     for (const s of predracun.stavke.sort((a, b) => a.rb - b.rb)) {
       const lista = grupe.get(s.grupaRadova) ?? [];
@@ -69,7 +72,7 @@ export class ExcelExportService {
     let ukupnoBezPdv = 0;
     for (const [naziv, stavke] of grupe.entries()) {
       const naslovRow = sheet.getRow(currentRow++);
-      naslovRow.getCell(1).value = naziv;
+      naslovRow.getCell(1).value = sentenceCase(naziv);
       naslovRow.getCell(1).font = { bold: true };
       sheet.mergeCells(`A${naslovRow.number}:G${naslovRow.number}`);
       naslovRow.getCell(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE8ECF5" } };
@@ -93,7 +96,7 @@ export class ExcelExportService {
       ukupnoBezPdv += meduzbir;
 
       const meduzbirRow = sheet.getRow(currentRow++);
-      meduzbirRow.getCell(3).value = `Međuzbir - ${naziv}`;
+      meduzbirRow.getCell(3).value = `Međuzbir - ${sentenceCase(naziv)}`;
       meduzbirRow.getCell(3).font = { bold: true };
       meduzbirRow.getCell(7).value = meduzbir;
       meduzbirRow.getCell(7).numFmt = KM_FORMAT;

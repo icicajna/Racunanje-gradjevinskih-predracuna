@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Res } from "@nestjs/common";
 import type { Response } from "express";
-import { PredracuniService } from "../predracuni/predracuni.service";
+import { JAVNI_MAX_STAVKI, PredracuniService } from "../predracuni/predracuni.service";
 import { PdfExportService } from "../export/pdf-export.service";
 import { ExcelExportService } from "../export/excel-export.service";
 import { CreatePredracunDto } from "../predracuni/dto/create-predracun.dto";
@@ -48,7 +48,7 @@ export class JavniPredracuniController {
   async addStavka(@Param("id") id: string, @Body() dto: CreateStavkaDto) {
     const predracun = await this.predracuniService.ensureExists(id);
     this.predracuniService.ensureJavni(predracun);
-    return this.predracuniService.addStavka(id, dto);
+    return this.predracuniService.addStavka(id, dto, JAVNI_MAX_STAVKI);
   }
 
   @Patch(":id/stavke/reorder")

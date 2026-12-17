@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Sidebar } from "@/components/Sidebar";
 import { ProjekatTabs } from "@/components/ProjekatTabs";
-import { DemoBanner } from "@/components/DemoBanner";
 import { CijenaUpozorenje } from "@/components/CijenaUpozorenje";
 import { PredracunHeader } from "@/components/PredracunHeader";
 import { NormativiSidebar } from "@/components/NormativiSidebar";
@@ -17,12 +16,13 @@ import { SituacijeView } from "@/components/SituacijeView";
 import { RacuniView } from "@/components/RacuniView";
 import { DnevnikView } from "@/components/DnevnikView";
 import { ZaposleniciView } from "@/components/ZaposleniciView";
+import { ProfilView } from "@/components/ProfilView";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, ApiError } from "@/api/client";
 import { usePredracunMutations, usePredracunQuery } from "@/hooks/usePredracun";
 import { useLogoutMutation } from "@/hooks/useAuth";
 
-type Prikaz = "predracun" | "lista" | "situacije" | "racuni" | "dnevnik" | "zaposlenici";
+type Prikaz = "predracun" | "lista" | "situacije" | "racuni" | "dnevnik" | "zaposlenici" | "profil";
 
 function porukaGreske(e: unknown): string {
   if (e instanceof ApiError) return e.message;
@@ -65,6 +65,9 @@ export default function App() {
   const { updateHeader, addNormativ, addRucna, updateStavka, removeStavka, reorderStavke, izdaj, vratiUIzradu } =
     usePredracunMutations(predracunId);
 
+  const odjava = () =>
+    logout.mutate(undefined, { onSuccess: () => navigate("/", { replace: true }) });
+
   const noviPredracun = useMutation({
     mutationFn: () => api.createPredracun(),
     onSuccess: (data) => {
@@ -95,11 +98,20 @@ export default function App() {
   return (
     <div className="min-h-screen">
       <Sidebar
-        active={prikaz === "lista" ? "lista" : prikaz === "zaposlenici" ? "zaposlenici" : null}
+        active={
+          prikaz === "lista"
+            ? "lista"
+            : prikaz === "zaposlenici"
+              ? "zaposlenici"
+              : prikaz === "profil"
+                ? "profil"
+                : null
+        }
         onNoviPredracun={() => noviPredracun.mutate()}
         onProjekti={() => setPrikaz("lista")}
         onZaposlenici={() => setPrikaz("zaposlenici")}
-        onOdjava={() => logout.mutate(undefined, { onSuccess: () => navigate("/", { replace: true }) })}
+        onProfil={() => setPrikaz("profil")}
+        onOdjava={odjava}
         ucitavanje={noviPredracun.isPending}
       />
 
@@ -115,6 +127,8 @@ export default function App() {
             />
           ) : prikaz === "zaposlenici" ? (
             <ZaposleniciView onNazad={() => setPrikaz("predracun")} />
+          ) : prikaz === "profil" ? (
+            <ProfilView onNazad={() => setPrikaz("predracun")} onOdjava={odjava} />
           ) : ucitavanje || !predracun ? (
             <div className="space-y-4">
               <Skeleton className="h-28 w-full" />
@@ -138,7 +152,6 @@ export default function App() {
                     izdaj={izdaj}
                     vratiUIzradu={vratiUIzradu}
                   />
-                  <DemoBanner />
                   <CijenaUpozorenje />
 
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-start">

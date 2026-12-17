@@ -133,7 +133,7 @@ export function LandingPage() {
             <div className="flex flex-col gap-4 rounded-xl border bg-card p-7">
               <Calculator className="h-8 w-8 text-primary" aria-hidden="true" />
               <div>
-                <h2 className="text-lg font-semibold">Gradite nešto svoje?</h2>
+                <h2 className="text-lg font-semibold">Za pojedince</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Napravite vlastiti predračun i uporedite ga sa ponudom izvođača - bez prijave i
                   bez obaveza.
@@ -151,7 +151,7 @@ export function LandingPage() {
             <div className="flex flex-col gap-4 rounded-xl border bg-card p-7">
               <HardHat className="h-8 w-8 text-primary" aria-hidden="true" />
               <div>
-                <h2 className="text-lg font-semibold">Zaposlenik ste građevinske firme?</h2>
+                <h2 className="text-lg font-semibold">Za firme</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Vodite predračune, situacije i cijene resursa za sve projekte vaše firme na
                   jednom mjestu.

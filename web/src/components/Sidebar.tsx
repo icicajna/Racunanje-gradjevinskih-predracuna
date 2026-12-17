@@ -1,17 +1,18 @@
-import { ClipboardList, FilePlus2, HardHat, LogOut, Users } from "lucide-react";
+import { ClipboardList, FilePlus2, HardHat, LogOut, UserCircle, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 interface SidebarProps {
-  active: "lista" | "zaposlenici" | null;
+  active: "lista" | "zaposlenici" | "profil" | null;
   onNoviPredracun: () => void;
   onProjekti: () => void;
   onZaposlenici: () => void;
+  onProfil: () => void;
   onOdjava: () => void;
   ucitavanje?: boolean;
 }
 
-export function Sidebar({ active, onNoviPredracun, onProjekti, onZaposlenici, onOdjava, ucitavanje }: SidebarProps) {
+export function Sidebar({ active, onNoviPredracun, onProjekti, onZaposlenici, onProfil, onOdjava, ucitavanje }: SidebarProps) {
   return (
     <aside className="fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r bg-card">
       <div className="flex items-center gap-2 px-4 py-4">
@@ -51,7 +52,18 @@ export function Sidebar({ active, onNoviPredracun, onProjekti, onZaposlenici, on
         </button>
       </nav>
 
-      <div className="border-t px-3 py-3">
+      <div className="space-y-1 border-t px-3 py-3">
+        <button
+          type="button"
+          onClick={onProfil}
+          className={cn(
+            "flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+            active === "profil" ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+          )}
+        >
+          <UserCircle className="h-4 w-4" aria-hidden="true" />
+          Moj profil
+        </button>
         <button
           type="button"
           onClick={onOdjava}

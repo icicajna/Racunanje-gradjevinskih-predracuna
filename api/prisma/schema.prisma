@@ -60,7 +60,12 @@ model Normativ {
   naziv       String
   opis        String?
   jedinica    String
+  /// Najviši nivo hijerarhije (vrsta radova), npr. "ZEMLJANI RADOVI".
   grupaRadova String
+  /// Drugi nivo hijerarhije - poglavlje unutar vrste radova.
+  poglavlje   String?
+  /// Treći nivo hijerarhije - grupa radova unutar poglavlja.
+  grupe       String?
   demo        Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -68,6 +73,7 @@ model Normativ {
   stavkeNormativa  StavkaNormativa[]
   stavkePredracuna StavkaPredracuna[]
 
+  @@index([grupaRadova, poglavlje, grupe])
   @@map("normativi")
 }
 

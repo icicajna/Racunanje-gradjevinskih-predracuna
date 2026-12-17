@@ -3,6 +3,7 @@ import type { Response } from "express";
 import { AuthService } from "./auth.service";
 import { JwtAuthGuard, ZaposlenikZahtjev } from "./jwt-auth.guard";
 import { LoginDto } from "./dto/login.dto";
+import { PromijeniLozinkuDto } from "./dto/promijeni-lozinku.dto";
 
 const COOKIE_IME = "token";
 const COOKIE_TRAJANJE_MS = 7 * 24 * 60 * 60 * 1000; // 7 dana
@@ -28,6 +29,13 @@ export class AuthController {
   odjava(@Res({ passthrough: true }) res: Response) {
     res.clearCookie(COOKIE_IME, { path: "/" });
     return { poruka: "Odjavljeni ste." };
+  }
+
+  @Post("promijeni-lozinku")
+  @UseGuards(JwtAuthGuard)
+  async promijeniLozinku(@Req() req: ZaposlenikZahtjev, @Body() dto: PromijeniLozinkuDto) {
+    await this.authService.promijeniLozinku(req.zaposlenik!.id, dto.staraLozinka, dto.novaLozinka);
+    return { poruka: "Lozinka je uspješno promijenjena." };
   }
 
   @Get("ja")

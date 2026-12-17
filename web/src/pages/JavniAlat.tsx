@@ -5,17 +5,25 @@ import { toast } from "sonner";
 import { HardHat, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { DemoBanner } from "@/components/DemoBanner";
 import { PredracunHeader } from "@/components/PredracunHeader";
 import { NormativiSidebar } from "@/components/NormativiSidebar";
 import { RucnaStavkaDialog } from "@/components/RucnaStavkaDialog";
 import { StavkeTable } from "@/components/StavkeTable";
 import { AnalizaCijenePanel } from "@/components/AnalizaCijenePanel";
+import { PretplataDialog } from "@/components/PretplataDialog";
 import { TotalsFooter } from "@/components/TotalsFooter";
 import { api, ApiError } from "@/api/client";
 import { useJavniPredracunMutations, useJavniPredracunQuery } from "@/hooks/useJavniPredracun";
 
 const SESSION_KLJUC = "javniPredracunId";
+
+/**
+ * Besplatna (javna) verzija dozvoljava najviše ovoliko pozicija po predračunu.
+ * Mora odgovarati JAVNI_MAX_STAVKI na serveru (api/.../predracuni.service.ts),
+ * koji je konačna provjera - ovdje je samo da se paywall pokaže odmah, bez
+ * nepotrebnog poziva serveru.
+ */
+const JAVNI_MAX_STAVKI = 20;
 
 function porukaGreske(e: unknown): string {
   if (e instanceof ApiError) return e.message;
@@ -32,6 +40,7 @@ export function JavniAlat() {
   const [predracunId, setPredracunId] = useState<string | null>(null);
   const [selectedStavkaId, setSelectedStavkaId] = useState<string | null>(null);
   const [normativQuery, setNormativQuery] = useState("");
+  const [prikaziPretplatu, setPrikaziPretplatu] = useState(false);
 
   const bootstrap = useQuery({
     queryKey: ["javni-bootstrap"],
@@ -66,7 +75,27 @@ export function JavniAlat() {
   }, [predracun, selectedStavkaId]);
 
   const { updateHeader, addNormativ, addRucna, updateStavka, removeStavka, reorderStavke } =
-    useJavniPredracunMutations(predracunId);
+    useJavniPredracunMutations(predracunId, () => setPrikaziPretplatu(true));
+
+  const brojStavki = predracun?.stavke.length ?? 0;
+  const dostignutLimit = brojStavki >= JAVNI_MAX_STAVKI;
+
+  /** Dodavanje pozicije uz provjeru limita - ako je dostignut, odmah pokaži paywall. */
+  function dodajNormativ(sifra: string) {
+    if (dostignutLimit) {
+      setPrikaziPretplatu(true);
+      return;
+    }
+    addNormativ.mutate({ sifra, kolicina: "1" });
+  }
+
+  function dodajRucnu(data: { opis: string; jedinica: string; grupaRadova: string; kolicina: string; jedinicnaCijena: string }) {
+    if (dostignutLimit) {
+      setPrikaziPretplatu(true);
+      return;
+    }
+    addRucna.mutate(data);
+  }
 
   const pocniIspocetka = useMutation({
     mutationFn: () => api.javni.createPredracun(),
@@ -116,18 +145,28 @@ export function JavniAlat() {
           </div>
         ) : (
           <>
-            <p className="rounded-md border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm text-blue-900">
-              Ovo je samostalna procjena, bez prijave - nije sačuvana na serveru. Preuzmite PDF ili
-              Excel kada završite.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm text-blue-900">
+              <span>
+                Ovo je samostalna procjena, bez prijave - nije sačuvana na serveru. Preuzmite PDF ili
+                Excel kada završite.
+              </span>
+              <span
+                className={
+                  dostignutLimit
+                    ? "shrink-0 font-semibold text-destructive"
+                    : "shrink-0 font-medium text-blue-900/70"
+                }
+              >
+                {brojStavki} / {JAVNI_MAX_STAVKI} pozicija
+              </span>
+            </div>
             <PredracunHeader predracun={predracun} updateHeader={updateHeader} javni />
-            <DemoBanner />
 
             <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
               <NormativiSidebar
                 query={normativQuery}
                 onQueryChange={setNormativQuery}
-                onOdaberi={(sifra) => addNormativ.mutate({ sifra, kolicina: "1" })}
+                onOdaberi={dodajNormativ}
                 ucitavanje={addNormativ.isPending}
                 cijenePanelReadOnly
               />
@@ -137,7 +176,7 @@ export function JavniAlat() {
                   <p className="text-sm text-muted-foreground">
                     Izaberite poziciju iz liste normativa lijevo, ili dodajte ručnu stavku.
                   </p>
-                  <RucnaStavkaDialog onDodaj={(data) => addRucna.mutate(data)} ucitavanje={addRucna.isPending} />
+                  <RucnaStavkaDialog onDodaj={dodajRucnu} ucitavanje={addRucna.isPending} />
                 </div>
                 <StavkeTable
                   predracun={predracun}
@@ -156,6 +195,12 @@ export function JavniAlat() {
       </main>
 
       {predracun && <TotalsFooter predracunId={predracun.id} totals={predracun.totals} javni />}
+
+      <PretplataDialog
+        open={prikaziPretplatu}
+        onOpenChange={setPrikaziPretplatu}
+        limit={JAVNI_MAX_STAVKI}
+      />
     </div>
   );
 }

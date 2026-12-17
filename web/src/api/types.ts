@@ -9,6 +9,12 @@ export interface NormativSearchRezultat {
   demo: boolean;
 }
 
+/** Čvor u hijerarhijskom pregledu normativa (drill-down). */
+export interface StabloCvor {
+  kljuc: string;
+  broj: number;
+}
+
 export interface ResursDto {
   id: string;
   tip: TipResursa;
@@ -46,6 +52,12 @@ export interface StavkaPredracunaDto {
   normativId: string | null;
   sifra: string;
   opis: string;
+  /** Operacija (list hijerarhije) iz normativa; null za ručne stavke. */
+  operacija: string | null;
+  /** Poglavlje iz normativa (kontekst); null za ručne stavke. */
+  poglavlje: string | null;
+  /** Grupa iz normativa (kontekst); null za ručne stavke. */
+  grupe: string | null;
   jedinica: string;
   grupaRadova: string;
   kolicina: string;

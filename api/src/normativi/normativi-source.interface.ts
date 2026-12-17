@@ -30,6 +30,14 @@ export interface NormativSearchRezultatDto {
   demo: boolean;
 }
 
+/** Jedan čvor u hijerarhijskom pregledu (drill-down) normativa. */
+export interface StabloCvorDto {
+  /** Vrijednost nivoa (naziv vrste rada / poglavlja / grupe). */
+  kljuc: string;
+  /** Broj pozicija (normativa) ispod ovog čvora. */
+  broj: number;
+}
+
 export interface StavkaNormativaDto {
   resurs: ResursDto;
   utrosak: string;
@@ -37,12 +45,30 @@ export interface StavkaNormativaDto {
 
 export interface NormativDetaljiDto extends NormativSearchRezultatDto {
   opis: string | null;
+  poglavlje: string | null;
+  grupe: string | null;
   stavke: StavkaNormativaDto[];
 }
 
 export interface NormativiSource {
   /** Pretraga normativa po šifri ili nazivu (za combobox). */
   searchNormativi(query: string): Promise<NormativSearchRezultatDto[]>;
+
+  /** Nivo 1 drill-downa: sve vrste radova sa brojem pozicija. */
+  listVrsteRada(): Promise<StabloCvorDto[]>;
+
+  /** Nivo 2: poglavlja unutar date vrste rada. */
+  listPoglavlja(vrstaRada: string): Promise<StabloCvorDto[]>;
+
+  /** Nivo 3: grupe unutar datog poglavlja. */
+  listGrupe(vrstaRada: string, poglavlje: string): Promise<StabloCvorDto[]>;
+
+  /** Nivo 4 (listovi): pozicije (normativi) unutar date grupe. */
+  listOperacije(
+    vrstaRada: string,
+    poglavlje: string,
+    grupe: string,
+  ): Promise<NormativSearchRezultatDto[]>;
 
   /** Dohvat normativa zajedno sa stavkama (resursi + utrošak). */
   getNormativSaStavkama(sifra: string): Promise<NormativDetaljiDto | null>;

@@ -1,5 +1,5 @@
 import { Calculator } from "lucide-react";
-import { formatKM } from "@/lib/format";
+import { formatKM, sentenceCase } from "@/lib/format";
 import type { StavkaPredracunaDto } from "@/api/types";
 
 interface AnalizaCijenePanelProps {
@@ -47,7 +47,9 @@ export function AnalizaCijenePanel({ stavka }: AnalizaCijenePanelProps) {
         <div className="divide-y text-sm">
           <div className="pb-2">
             <p className="font-medium">{stavka.sifra}</p>
-            <p className="text-muted-foreground">{stavka.opis}</p>
+            <p className="text-muted-foreground">
+              {stavka.poglavlje ? sentenceCase(stavka.poglavlje) : stavka.opis}
+            </p>
           </div>
           <div>
             <Red oznaka="Materijal" vrijednost={formatKM(stavka.analiza.materijal)} />

@@ -17,11 +17,20 @@ export function useJavniPredracunQuery(id: string | null) {
 }
 
 /** Isto kao usePredracunMutations, ali za javne (bez prijave) predračune - bez izdaj/vrati-u-izradu. */
-export function useJavniPredracunMutations(id: string | null) {
+export function useJavniPredracunMutations(id: string | null, onLimit?: () => void) {
   const qc = useQueryClient();
 
   const napuniKes = (data: PredracunDto) => {
     qc.setQueryData(["javni-predracun", data.id], data);
+  };
+
+  /** HTTP 402 = dostignut limit besplatne verzije: pozovi paywall umjesto toasta. */
+  const obradiDodavanjeGreske = (e: unknown) => {
+    if (e instanceof ApiError && e.statusCode === 402) {
+      onLimit?.();
+      return;
+    }
+    toast.error(porukaGreske(e));
   };
 
   const updateHeader = useMutation({
@@ -38,7 +47,7 @@ export function useJavniPredracunMutations(id: string | null) {
       napuniKes(data);
       toast.success("Pozicija je dodana.");
     },
-    onError: (e) => toast.error(porukaGreske(e)),
+    onError: obradiDodavanjeGreske,
   });
 
   const addRucna = useMutation({
@@ -48,7 +57,7 @@ export function useJavniPredracunMutations(id: string | null) {
       napuniKes(data);
       toast.success("Ručna stavka je dodana.");
     },
-    onError: (e) => toast.error(porukaGreske(e)),
+    onError: obradiDodavanjeGreske,
   });
 
   const updateStavka = useMutation({

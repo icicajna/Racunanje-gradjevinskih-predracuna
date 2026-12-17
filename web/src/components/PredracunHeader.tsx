@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2, CheckCircle2, Lock, Unlock, Receipt } from "lucide-react";
+import { Loader2, CheckCircle2, Info, Lock, Unlock, Receipt } from "lucide-react";
 import type { UseMutationResult } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   Dialog,
   DialogContent,
@@ -77,8 +78,9 @@ export function PredracunHeader({
   }
 
   return (
-    <section className="rounded-lg border bg-card p-5" aria-label="Zaglavlje predračuna">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <TooltipProvider delayDuration={200}>
+    <section className="rounded-lg border bg-card p-4" aria-label="Zaglavlje predračuna">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3">
           <span className="rounded-md bg-primary/10 px-2.5 py-1 text-sm font-semibold text-primary">
             {predracun.broj}
@@ -133,8 +135,8 @@ export function PredracunHeader({
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="space-y-1.5">
+      <div className="grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="space-y-1">
           <Label htmlFor="nazivObjekta">Naziv objekta</Label>
           <Input
             id="nazivObjekta"
@@ -147,7 +149,7 @@ export function PredracunHeader({
             placeholder="Npr. Stambeni objekat - Faza I"
           />
         </div>
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <Label htmlFor="investitor">Investitor</Label>
           <Input
             id="investitor"
@@ -160,7 +162,7 @@ export function PredracunHeader({
             placeholder="Naziv investitora"
           />
         </div>
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <Label htmlFor="datum">Datum</Label>
           <Input
             id="datum"
@@ -173,8 +175,25 @@ export function PredracunHeader({
             }}
           />
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="koeficijent">Koeficijent režije i dobiti</Label>
+        <div className="space-y-1">
+          <Label htmlFor="koeficijent" className="inline-flex items-center gap-1">
+            Koeficijent režije i dobiti
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Objašnjenje koeficijenta"
+                  className="rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+              </TooltipTrigger>
+              <TooltipContent className="max-w-[220px]">
+                Primjenjuje se na nove pozicije iz normativa (npr. 1,075).
+              </TooltipContent>
+            </Tooltip>
+          </Label>
           <Input
             id="koeficijent"
             type="number"
@@ -186,15 +205,11 @@ export function PredracunHeader({
               setKoeficijent(e.target.value);
               if (e.target.value) scheduleSave({ koeficijent: e.target.value });
             }}
-            aria-describedby="koeficijent-opis"
           />
-          <p id="koeficijent-opis" className="text-xs text-muted-foreground">
-            Primjenjuje se na nove pozicije iz normativa (npr. 1,075).
-          </p>
         </div>
         {!javni && (
           <>
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <Label htmlFor="avansProcenat">Avans %</Label>
               <Input
                 id="avansProcenat"
@@ -211,7 +226,7 @@ export function PredracunHeader({
                 }}
               />
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <Label htmlFor="garancijaProcenat">Garancija %</Label>
               <Input
                 id="garancijaProcenat"
@@ -261,5 +276,6 @@ export function PredracunHeader({
       </Dialog>
       )}
     </section>
+    </TooltipProvider>
   );
 }

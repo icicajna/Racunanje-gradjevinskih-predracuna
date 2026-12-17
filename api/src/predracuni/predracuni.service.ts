@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, HttpException, HttpStatus, Injectable, NotFoundException } from "@nestjs/common";
 import { Predracun, StatusPredracuna, StavkaPredracuna } from "@prisma/client";
 import Decimal from "decimal.js";
 import { PrismaService } from "../prisma/prisma.service";
@@ -11,6 +11,35 @@ import { UpdateStavkaDto } from "./dto/update-stavka.dto";
 import { ReorderStavkeDto } from "./dto/reorder-stavke.dto";
 
 const DEFAULT_KOEFICIJENT = "1.075";
+
+/**
+ * Besplatan (javni) predračun smije imati najviše ovoliko pozicija. Firmini
+ * (prijavljeni) predračuni nemaju ograničenje. Za dodavanje preko limita javna
+ * ruta vraća HTTP 402 (Payment Required) - frontend to prepoznaje i umjesto
+ * obične greške prikazuje poziv na pretplatu.
+ */
+export const JAVNI_MAX_STAVKI = 20;
+
+/**
+ * Sastavlja čitljiv, samostalan opis pozicije iz hijerarhije normativa
+ * (poglavlje - grupa - operacija). Pojedinačni dijelovi su fragmenti; tek
+ * zajedno opisuju na šta se stavka odnosi. Snima se u StavkaPredracuna.opis
+ * pa ga koriste i tabela i PDF/Excel izvoz.
+ */
+export function sastaviOpisPozicije(
+  poglavlje: string | null,
+  grupe: string | null,
+  operacija: string,
+): string {
+  const o = (s: string | null) =>
+    (s ?? "")
+      .trim()
+      .replace(/^[-–•\s]+/, "")
+      .replace(/[\s,;]+$/, "")
+      .trim();
+  const dijelovi = [o(poglavlje), o(grupe), o(operacija)].filter(Boolean);
+  return dijelovi.join(" – ") || o(operacija) || "Pozicija";
+}
 
 @Injectable()
 export class PredracuniService {
@@ -60,7 +89,12 @@ export class PredracuniService {
   async findOne(id: string) {
     const predracun = await this.prisma.predracun.findUnique({
       where: { id },
-      include: { stavke: { orderBy: { rb: "asc" } } },
+      include: {
+        stavke: {
+          orderBy: { rb: "asc" },
+          include: { normativ: { select: { naziv: true, poglavlje: true, grupe: true } } },
+        },
+      },
     });
     if (!predracun) {
       throw new NotFoundException(`Predračun nije pronađen.`);
@@ -140,9 +174,43 @@ export class PredracuniService {
     return this.findOne(id);
   }
 
-  async addStavka(predracunId: string, dto: CreateStavkaDto) {
+  async addStavka(predracunId: string, dto: CreateStavkaDto, maxStavki?: number) {
     const predracun = await this.ensureExists(predracunId);
     this.ensureEditable(predracun);
+
+    // Pozicije iz normativa dohvati odmah i spriječi dvostruko dodavanje iste
+    // pozicije (duplikat ima prioritet nad porukom o limitu). Ručne stavke nemaju
+    // ovo ograničenje jer su slobodan unos.
+    const normativ = dto.rucnaStavka
+      ? null
+      : await this.normativiService.getBySifra(
+          dto.normativSifra ??
+            ((): never => {
+              throw new BadRequestException("Šifra normativa je obavezna.");
+            })(),
+        );
+    if (normativ) {
+      const vecDodana = await this.prisma.stavkaPredracuna.findFirst({
+        where: { predracunId, normativId: normativ.id },
+        select: { id: true },
+      });
+      if (vecDodana) {
+        throw new BadRequestException(
+          "Ova pozicija je već dodana u predračun. Promijenite količinu postojeće stavke umjesto ponovnog dodavanja.",
+        );
+      }
+    }
+
+    if (maxStavki !== undefined) {
+      const brojStavki = await this.prisma.stavkaPredracuna.count({ where: { predracunId } });
+      if (brojStavki >= maxStavki) {
+        throw new HttpException(
+          `Besplatna verzija dozvoljava najviše ${maxStavki} pozicija po predračunu. Za neograničen broj pozicija potrebna je pretplata.`,
+          HttpStatus.PAYMENT_REQUIRED,
+        );
+      }
+    }
+
     const kolicina = dto.kolicina;
     const maxRb = await this.prisma.stavkaPredracuna.aggregate({
       where: { predracunId },
@@ -172,11 +240,8 @@ export class PredracuniService {
           koeficijent: predracun.koeficijent.toString(),
         },
       });
-    } else {
-      if (!dto.normativSifra) {
-        throw new BadRequestException("Šifra normativa je obavezna.");
-      }
-      const normativ = await this.normativiService.getBySifra(dto.normativSifra);
+    } else if (normativ) {
+      // normativ je već dohvaćen i provjeren na duplikat iznad.
       const analiza = this.obracun.izracunajAnalizuCijene(
         normativ.stavke.map((s) => ({
           tip: s.resurs.tip,
@@ -192,7 +257,7 @@ export class PredracuniService {
           normativId: normativ.id,
           rb,
           sifra: normativ.sifra,
-          opis: normativ.naziv,
+          opis: sastaviOpisPozicije(normativ.poglavlje, normativ.grupe, normativ.naziv),
           jedinica: normativ.jedinica,
           grupaRadova: normativ.grupaRadova,
           kolicina,
@@ -273,7 +338,12 @@ export class PredracuniService {
   async getRawForExport(id: string) {
     const predracun = await this.prisma.predracun.findUnique({
       where: { id },
-      include: { stavke: { orderBy: { rb: "asc" } } },
+      include: {
+        stavke: {
+          orderBy: { rb: "asc" },
+          include: { normativ: { select: { naziv: true, poglavlje: true, grupe: true } } },
+        },
+      },
     });
     if (!predracun) {
       throw new NotFoundException(`Predračun nije pronađen.`);
@@ -384,13 +454,23 @@ export class PredracuniService {
     }
   }
 
-  private toResponseDto(predracun: Predracun & { stavke: StavkaPredracuna[] }) {
+  private toResponseDto(
+    predracun: Predracun & {
+      stavke: (StavkaPredracuna & {
+        normativ?: { naziv: string; poglavlje: string | null; grupe: string | null } | null;
+      })[];
+    },
+  ) {
     const stavkeDto = predracun.stavke.map((s) => ({
       id: s.id,
       rb: s.rb,
       normativId: s.normativId,
       sifra: s.sifra,
       opis: s.opis,
+      /** Operacija (list hijerarhije) + poglavlje/grupa - za dvoredni prikaz u tabeli. */
+      operacija: s.normativ?.naziv ?? null,
+      poglavlje: s.normativ?.poglavlje ?? null,
+      grupe: s.normativ?.grupe ?? null,
       jedinica: s.jedinica,
       grupaRadova: s.grupaRadova,
       kolicina: s.kolicina.toString(),

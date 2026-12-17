@@ -22,6 +22,13 @@ export function useLoginMutation() {
   });
 }
 
+export function useChangePasswordMutation() {
+  return useMutation({
+    mutationFn: ({ staraLozinka, novaLozinka }: { staraLozinka: string; novaLozinka: string }) =>
+      api.auth.promijeniLozinku(staraLozinka, novaLozinka),
+  });
+}
+
 export function useLogoutMutation() {
   const qc = useQueryClient();
   return useMutation({

@@ -3,7 +3,10 @@ import puppeteer from "puppeteer";
 import { formatirajBrojKM, formatirajDatum } from "../common/format.util";
 import { Predracun, StavkaPredracuna } from "@prisma/client";
 
-type PredracunSaStavkama = Predracun & { stavke: StavkaPredracuna[] };
+type StavkaSaNormativom = StavkaPredracuna & {
+  normativ?: { naziv: string; poglavlje: string | null; grupe: string | null } | null;
+};
+type PredracunSaStavkama = Predracun & { stavke: StavkaSaNormativom[] };
 
 @Injectable()
 export class PdfExportService {
@@ -29,7 +32,7 @@ export class PdfExportService {
   }
 
   private renderHtml(predracun: PredracunSaStavkama): string {
-    const grupe = new Map<string, StavkaPredracuna[]>();
+    const grupe = new Map<string, StavkaSaNormativom[]>();
     for (const s of predracun.stavke.sort((a, b) => a.rb - b.rb)) {
       const lista = grupe.get(s.grupaRadova) ?? [];
       lista.push(s);
@@ -42,24 +45,32 @@ export class PdfExportService {
         const meduzbir = stavke.reduce((acc, s) => acc + Number(s.ukupno), 0);
         ukupnoBezPdv += meduzbir;
         const redovi = stavke
-          .map(
-            (s) => `
+          .map((s) => {
+            const glavno = this.sentence(s.normativ?.poglavlje ?? null) || s.opis;
+            const detalj = [s.normativ?.grupe ?? null, s.normativ?.naziv ?? null]
+              .map((x) => this.sentence(x))
+              .filter(Boolean)
+              .join(" › ");
+            const opisHtml =
+              `<div class="poz-glavno">${this.escape(glavno)}</div>` +
+              (detalj ? `<div class="poz-detalj">${this.escape(detalj)}</div>` : "");
+            return `
           <tr>
             <td class="center">${s.rb}</td>
             <td>${this.escape(s.sifra)}</td>
-            <td>${this.escape(s.opis)}</td>
+            <td>${opisHtml}</td>
             <td class="center">${this.escape(s.jedinica)}</td>
             <td class="right">${formatirajBrojKM(s.kolicina.toString(), false)}</td>
             <td class="right">${formatirajBrojKM(s.jedinicnaCijena.toString())}</td>
             <td class="right">${formatirajBrojKM(s.ukupno.toString())}</td>
-          </tr>`,
-          )
+          </tr>`;
+          })
           .join("");
         return `
-          <tr class="grupa-naslov"><td colspan="7">${this.escape(naziv)}</td></tr>
+          <tr class="grupa-naslov"><td colspan="7">${this.escape(this.sentence(naziv))}</td></tr>
           ${redovi}
           <tr class="grupa-meduzbir">
-            <td colspan="6">Međuzbir - ${this.escape(naziv)}</td>
+            <td colspan="6">Međuzbir - ${this.escape(this.sentence(naziv))}</td>
             <td class="right">${formatirajBrojKM(meduzbir)}</td>
           </tr>`;
       })
@@ -76,7 +87,8 @@ export class PdfExportService {
   * { box-sizing: border-box; }
   body { font-family: 'Inter', Arial, sans-serif; color: #1a1a1a; font-size: 12px; margin: 0; }
   h1 { font-size: 18px; margin: 0 0 4px; }
-  .demo-napomena { background: #fff4e5; border: 1px solid #f0b429; color: #92400e; padding: 6px 10px; border-radius: 6px; font-size: 11px; margin-bottom: 14px; }
+  .poz-glavno { font-weight: 600; }
+  .poz-detalj { font-size: 10px; color: #667085; margin-top: 2px; }
   .zaglavlje { display: flex; justify-content: space-between; margin-bottom: 14px; }
   .zaglavlje-polje { margin-bottom: 2px; }
   .zaglavlje-label { color: #555; font-size: 10px; text-transform: uppercase; letter-spacing: 0.03em; }
@@ -95,7 +107,6 @@ export class PdfExportService {
 </head>
 <body>
   <h1>PREDRAČUN GRAĐEVINSKIH RADOVA</h1>
-  <div class="demo-napomena">DEMO normativi - podaci u ovom predračunu zasnovani su na probnim normativima koje treba provjeriti prije stvarne upotrebe.</div>
   <div class="zaglavlje">
     <div>
       <div class="zaglavlje-polje"><span class="zaglavlje-label">Broj predračuna</span><br/>${this.escape(predracun.broj)}</div>
@@ -137,5 +148,21 @@ export class PdfExportService {
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;");
+  }
+
+  /**
+   * Čisti fragment (vodeća crtica, završni zarez) i, ako je SVE VELIKIM
+   * slovima, pretvara u "prvo veliko" (npr. ZEMLJANI RADOVI -> Zemljani radovi).
+   * Nazive koji već imaju mala slova ostavlja netaknutim (čuva skraćenice).
+   */
+  private sentence(value: string | null | undefined): string {
+    const t = (value ?? "")
+      .trim()
+      .replace(/^[-–•\s]+/, "")
+      .replace(/[\s,;]+$/, "")
+      .trim();
+    if (!t) return "";
+    if (/\p{Ll}/u.test(t)) return t;
+    return t.charAt(0).toLocaleUpperCase("bs") + t.slice(1).toLocaleLowerCase("bs");
   }
 }

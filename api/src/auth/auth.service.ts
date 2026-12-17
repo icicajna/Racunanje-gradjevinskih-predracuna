@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import * as bcrypt from "bcryptjs";
 import { PrismaService } from "../prisma/prisma.service";
@@ -39,6 +39,27 @@ export class AuthService {
     const lozinkaHash = await bcrypt.hash(lozinka, BCRYPT_RUNDI);
     const zaposlenik = await this.prisma.zaposlenik.create({ data: { email, lozinkaHash, ime } });
     return this.mapZaposlenik(zaposlenik);
+  }
+
+  /**
+   * Zaposlenik sam mijenja svoju lozinku - firma mu je dala početnu, a on je
+   * može promijeniti kad god želi. Traži se trenutna lozinka radi potvrde identiteta.
+   */
+  async promijeniLozinku(id: string, staraLozinka: string, novaLozinka: string): Promise<void> {
+    const zaposlenik = await this.prisma.zaposlenik.findUnique({ where: { id } });
+    if (!zaposlenik) {
+      throw new UnauthorizedException("Nalog više ne postoji.");
+    }
+    const ispravna = await bcrypt.compare(staraLozinka, zaposlenik.lozinkaHash);
+    if (!ispravna) {
+      throw new UnauthorizedException("Trenutna lozinka nije ispravna.");
+    }
+    const istaKaoStara = await bcrypt.compare(novaLozinka, zaposlenik.lozinkaHash);
+    if (istaKaoStara) {
+      throw new BadRequestException("Nova lozinka mora biti različita od trenutne.");
+    }
+    const lozinkaHash = await bcrypt.hash(novaLozinka, BCRYPT_RUNDI);
+    await this.prisma.zaposlenik.update({ where: { id }, data: { lozinkaHash } });
   }
 
   async listaZaposlenika(): Promise<ZaposlenikDto[]> {
