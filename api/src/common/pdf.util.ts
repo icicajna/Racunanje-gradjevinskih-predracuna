@@ -1,3 +1,4 @@
+import { InternalServerErrorException } from "@nestjs/common";
 import puppeteer from "puppeteer";
 
 /**
@@ -10,17 +11,18 @@ import puppeteer from "puppeteer";
  * - `--disable-gpu`: nema GPU-a u kontejneru, pa se gasi da ne troši resurse.
  */
 export async function generisiPdfIzHtml(html: string): Promise<Buffer> {
-  const browser = await puppeteer.launch({
-    headless: true,
-    args: [
-      "--no-sandbox",
-      "--disable-setuid-sandbox",
-      "--disable-dev-shm-usage",
-      "--disable-gpu",
-    ],
-    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
-  });
+  let browser: Awaited<ReturnType<typeof puppeteer.launch>> | undefined;
   try {
+    browser = await puppeteer.launch({
+      headless: true,
+      args: [
+        "--no-sandbox",
+        "--disable-setuid-sandbox",
+        "--disable-dev-shm-usage",
+        "--disable-gpu",
+      ],
+      executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
+    });
     const page = await browser.newPage();
     await page.setContent(html, { waitUntil: "networkidle0" });
     const pdfBuffer = await page.pdf({
@@ -29,7 +31,12 @@ export async function generisiPdfIzHtml(html: string): Promise<Buffer> {
       margin: { top: "18mm", bottom: "16mm", left: "14mm", right: "14mm" },
     });
     return Buffer.from(pdfBuffer);
+  } catch (greska) {
+    // PRIVREMENA DIJAGNOSTIKA: vraćamo stvarni uzrok da ga vidimo u browseru.
+    console.error("PDF generisanje nije uspjelo:", greska);
+    const poruka = greska instanceof Error ? greska.message : String(greska);
+    throw new InternalServerErrorException(`PDF greška: ${poruka}`);
   } finally {
-    await browser.close();
+    if (browser) await browser.close();
   }
 }
