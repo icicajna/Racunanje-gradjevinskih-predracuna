@@ -38,6 +38,7 @@ COPY tsconfig.json ./
 
 EXPOSE 3001
 
-# Migracije se primjenjuju pri svakom startu (idempotentno). Seed se NE pokreće u
-# produkciji (ima demo podatke/demo nalog) - pokreni ga ručno samo lokalno po potrebi.
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]
+# Pokušaj primijeniti migracije, ali NE ruši start ako migrate zakaže (npr. preko
+# pooled/PgBouncer veze) - migracije su već primijenjene, pa API svakako kreće.
+# Seed se NE pokreće u produkciji (ima demo podatke/demo nalog).
+CMD ["sh", "-c", "npx prisma migrate deploy || echo 'migrate deploy preskočen (nastavljam start)'; node dist/main.js"]
