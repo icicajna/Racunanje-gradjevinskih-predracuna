@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
-import puppeteer from "puppeteer";
 import { Predracun, Racun, Situacija } from "@prisma/client";
 import { formatirajBrojKM, formatirajDatum } from "../common/format.util";
+import { generisiPdfIzHtml } from "../common/pdf.util";
 
 type RacunZaIzvoz = Racun & { predracun: Predracun; situacija: Situacija };
 
@@ -14,24 +14,7 @@ const NAZIV_STATUSA: Record<string, string> = {
 @Injectable()
 export class RacunPdfExportService {
   async generisiPdf(racun: RacunZaIzvoz): Promise<Buffer> {
-    const html = this.renderHtml(racun);
-    const browser = await puppeteer.launch({
-      headless: true,
-      args: ["--no-sandbox", "--disable-setuid-sandbox"],
-      executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
-    });
-    try {
-      const page = await browser.newPage();
-      await page.setContent(html, { waitUntil: "networkidle0" });
-      const pdfBuffer = await page.pdf({
-        format: "A4",
-        printBackground: true,
-        margin: { top: "18mm", bottom: "16mm", left: "14mm", right: "14mm" },
-      });
-      return Buffer.from(pdfBuffer);
-    } finally {
-      await browser.close();
-    }
+    return generisiPdfIzHtml(this.renderHtml(racun));
   }
 
   private renderHtml(racun: RacunZaIzvoz): string {

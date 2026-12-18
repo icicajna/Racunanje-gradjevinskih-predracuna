@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import puppeteer from "puppeteer";
 import { formatirajBrojKM, formatirajDatum } from "../common/format.util";
+import { generisiPdfIzHtml } from "../common/pdf.util";
 import { Predracun, StavkaPredracuna } from "@prisma/client";
 
 type StavkaSaNormativom = StavkaPredracuna & {
@@ -11,24 +11,7 @@ type PredracunSaStavkama = Predracun & { stavke: StavkaSaNormativom[] };
 @Injectable()
 export class PdfExportService {
   async generisiPdf(predracun: PredracunSaStavkama): Promise<Buffer> {
-    const html = this.renderHtml(predracun);
-    const browser = await puppeteer.launch({
-      headless: true,
-      args: ["--no-sandbox", "--disable-setuid-sandbox"],
-      executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
-    });
-    try {
-      const page = await browser.newPage();
-      await page.setContent(html, { waitUntil: "networkidle0" });
-      const pdfBuffer = await page.pdf({
-        format: "A4",
-        printBackground: true,
-        margin: { top: "18mm", bottom: "16mm", left: "14mm", right: "14mm" },
-      });
-      return Buffer.from(pdfBuffer);
-    } finally {
-      await browser.close();
-    }
+    return generisiPdfIzHtml(this.renderHtml(predracun));
   }
 
   private renderHtml(predracun: PredracunSaStavkama): string {
