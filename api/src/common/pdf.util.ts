@@ -24,7 +24,10 @@ export async function generisiPdfIzHtml(html: string): Promise<Buffer> {
       executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
     });
     const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: "networkidle0" });
+    // HTML je potpuno samostalan (inline CSS, bez vanjskih resursa), pa čekamo na
+    // "load" umjesto "networkidle0" - ovaj drugi u Render headless okruženju nikad
+    // ne okine i istekne nakon 30s ("Navigation timeout exceeded").
+    await page.setContent(html, { waitUntil: "load" });
     const pdfBuffer = await page.pdf({
       format: "A4",
       printBackground: true,
