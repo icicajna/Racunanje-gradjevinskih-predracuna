@@ -1,68 +1,76 @@
 import { Injectable } from "@nestjs/common";
 import { formatirajBrojKM, formatirajDatum } from "../common/format.util";
+import { ocistiPaSentenceCase } from "../common/text.util";
 import { generisiPdfIzHtml } from "../common/pdf.util";
-import { Predracun, StavkaPredracuna } from "@prisma/client";
+import { PredracunResponse } from "../predracuni/predracun-response";
 
-type StavkaSaNormativom = StavkaPredracuna & {
-  normativ?: { naziv: string; poglavlje: string | null; grupe: string | null } | null;
-};
-type PredracunSaStavkama = Predracun & { stavke: StavkaSaNormativom[] };
-
+/**
+ * Pravi PDF predračuna. Pristup: složimo običan HTML dokument (renderPredracunHtml)
+ * pa ga zajednički helper (generisiPdfIzHtml) odštampa u PDF preko Chromiuma.
+ * Tako izgled kontrolišemo običnim CSS-om umjesto ručnog crtanja po PDF-u.
+ *
+ * VAŽNO (tačnost novca): servis NE računa nijedan iznos. Prima već izračunat
+ * predračun (PredracunResponse) u kojem su međuzbiri i totali izračunati preko
+ * ObracunService-a (Decimal). Ovdje se iznosi samo formatiraju za prikaz - nema
+ * nijednog sabiranja/množenja novca floatom, pa su iznosi u PDF-u, Excelu, na
+ * ekranu i u bazi uvijek identični.
+ */
 @Injectable()
 export class PdfExportService {
-  async generisiPdf(predracun: PredracunSaStavkama): Promise<Buffer> {
-    return generisiPdfIzHtml(this.renderHtml(predracun));
+  // Jedini javni ulaz: predračun -> gotov PDF (Buffer).
+  async generisiPdf(predracun: PredracunResponse): Promise<Buffer> {
+    return generisiPdfIzHtml(renderPredracunHtml(predracun));
   }
+}
 
-  private renderHtml(predracun: PredracunSaStavkama): string {
-    const grupe = new Map<string, StavkaSaNormativom[]>();
-    for (const s of predracun.stavke.sort((a, b) => a.rb - b.rb)) {
-      const lista = grupe.get(s.grupaRadova) ?? [];
-      lista.push(s);
-      grupe.set(s.grupaRadova, lista);
-    }
+function escape(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
 
-    let ukupnoBezPdv = 0;
-    const grupeHtml = Array.from(grupe.entries())
-      .map(([naziv, stavke]) => {
-        const meduzbir = stavke.reduce((acc, s) => acc + Number(s.ukupno), 0);
-        ukupnoBezPdv += meduzbir;
-        const redovi = stavke
-          .map((s) => {
-            const glavno = this.sentence(s.normativ?.poglavlje ?? null) || s.opis;
-            const detalj = [s.normativ?.grupe ?? null, s.normativ?.naziv ?? null]
-              .map((x) => this.sentence(x))
-              .filter(Boolean)
-              .join(" › ");
-            const opisHtml =
-              `<div class="poz-glavno">${this.escape(glavno)}</div>` +
-              (detalj ? `<div class="poz-detalj">${this.escape(detalj)}</div>` : "");
-            return `
+/**
+ * Čista funkcija: predračun (DTO) -> HTML string. Izdvojena iz klase da bude
+ * testabilna bez Puppeteer-a (test provjerava da su prikazani iznosi tačno oni
+ * koje je izračunao ObracunService). Troši `predracun.grupe` (sa gotovim
+ * međuzbirima) i `predracun.totals` - bez ikakvog ponovnog računanja.
+ */
+export function renderPredracunHtml(predracun: PredracunResponse): string {
+  const grupeHtml = predracun.grupe
+    .map((grupa) => {
+      const redovi = grupa.stavke
+        .map((s) => {
+          // Dvoredni opis: glavno = poglavlje (ili opis za ručne stavke),
+          // detalj = grupa › operacija iz hijerarhije normativa.
+          const glavno = ocistiPaSentenceCase(s.poglavlje) || s.opis;
+          const detalj = [s.grupe, s.operacija]
+            .map((x) => ocistiPaSentenceCase(x))
+            .filter(Boolean)
+            .join(" › ");
+          const opisHtml =
+            `<div class="poz-glavno">${escape(glavno)}</div>` +
+            (detalj ? `<div class="poz-detalj">${escape(detalj)}</div>` : "");
+          return `
           <tr>
             <td class="center">${s.rb}</td>
-            <td>${this.escape(s.sifra)}</td>
+            <td>${escape(s.sifra)}</td>
             <td>${opisHtml}</td>
-            <td class="center">${this.escape(s.jedinica)}</td>
-            <td class="right">${formatirajBrojKM(s.kolicina.toString(), false)}</td>
-            <td class="right">${formatirajBrojKM(s.jedinicnaCijena.toString())}</td>
-            <td class="right">${formatirajBrojKM(s.ukupno.toString())}</td>
+            <td class="center">${escape(s.jedinica)}</td>
+            <td class="right">${formatirajBrojKM(s.kolicina, false)}</td>
+            <td class="right">${formatirajBrojKM(s.jedinicnaCijena)}</td>
+            <td class="right">${formatirajBrojKM(s.ukupno)}</td>
           </tr>`;
-          })
-          .join("");
-        return `
-          <tr class="grupa-naslov"><td colspan="7">${this.escape(this.sentence(naziv))}</td></tr>
+        })
+        .join("");
+      return `
+          <tr class="grupa-naslov"><td colspan="7">${escape(ocistiPaSentenceCase(grupa.grupaRadova))}</td></tr>
           ${redovi}
           <tr class="grupa-meduzbir">
-            <td colspan="6">Međuzbir - ${this.escape(this.sentence(naziv))}</td>
-            <td class="right">${formatirajBrojKM(meduzbir)}</td>
+            <td colspan="6">Međuzbir - ${escape(ocistiPaSentenceCase(grupa.grupaRadova))}</td>
+            <td class="right">${formatirajBrojKM(grupa.meduzbir)}</td>
           </tr>`;
-      })
-      .join("");
+    })
+    .join("");
 
-    const pdv = ukupnoBezPdv * 0.17;
-    const ukupnoSaPdv = ukupnoBezPdv + pdv;
-
-    return `<!doctype html>
+  return `<!doctype html>
 <html lang="bs">
 <head>
 <meta charset="utf-8" />
@@ -92,11 +100,11 @@ export class PdfExportService {
   <h1>PREDRAČUN GRAĐEVINSKIH RADOVA</h1>
   <div class="zaglavlje">
     <div>
-      <div class="zaglavlje-polje"><span class="zaglavlje-label">Broj predračuna</span><br/>${this.escape(predracun.broj)}</div>
-      <div class="zaglavlje-polje"><span class="zaglavlje-label">Naziv objekta</span><br/>${this.escape(predracun.nazivObjekta || "-")}</div>
+      <div class="zaglavlje-polje"><span class="zaglavlje-label">Broj predračuna</span><br/>${escape(predracun.broj)}</div>
+      <div class="zaglavlje-polje"><span class="zaglavlje-label">Naziv objekta</span><br/>${escape(predracun.nazivObjekta || "-")}</div>
     </div>
     <div>
-      <div class="zaglavlje-polje"><span class="zaglavlje-label">Investitor</span><br/>${this.escape(predracun.investitor || "-")}</div>
+      <div class="zaglavlje-polje"><span class="zaglavlje-label">Investitor</span><br/>${escape(predracun.investitor || "-")}</div>
       <div class="zaglavlje-polje"><span class="zaglavlje-label">Datum</span><br/>${formatirajDatum(predracun.datum)}</div>
     </div>
   </div>
@@ -117,35 +125,11 @@ export class PdfExportService {
     </tbody>
   </table>
   <div class="totals">
-    <div><span>Ukupno bez PDV-a</span><span>${formatirajBrojKM(ukupnoBezPdv)}</span></div>
-    <div><span>PDV 17%</span><span>${formatirajBrojKM(pdv)}</span></div>
-    <div class="sa-pdv"><span>UKUPNO SA PDV-om</span><span>${formatirajBrojKM(ukupnoSaPdv)}</span></div>
+    <div><span>Ukupno bez PDV-a</span><span>${formatirajBrojKM(predracun.totals.ukupnoBezPdv)}</span></div>
+    <div><span>PDV 17%</span><span>${formatirajBrojKM(predracun.totals.pdv)}</span></div>
+    <div class="sa-pdv"><span>UKUPNO SA PDV-om</span><span>${formatirajBrojKM(predracun.totals.ukupnoSaPdv)}</span></div>
   </div>
   <div class="footer-napomena">Dokument generisan automatski - Predračun građevinskih radova.</div>
 </body>
 </html>`;
-  }
-
-  private escape(value: string): string {
-    return value
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;");
-  }
-
-  /**
-   * Čisti fragment (vodeća crtica, završni zarez) i, ako je SVE VELIKIM
-   * slovima, pretvara u "prvo veliko" (npr. ZEMLJANI RADOVI -> Zemljani radovi).
-   * Nazive koji već imaju mala slova ostavlja netaknutim (čuva skraćenice).
-   */
-  private sentence(value: string | null | undefined): string {
-    const t = (value ?? "")
-      .trim()
-      .replace(/^[-–•\s]+/, "")
-      .replace(/[\s,;]+$/, "")
-      .trim();
-    if (!t) return "";
-    if (/\p{Ll}/u.test(t)) return t;
-    return t.charAt(0).toLocaleUpperCase("bs") + t.slice(1).toLocaleLowerCase("bs");
-  }
 }

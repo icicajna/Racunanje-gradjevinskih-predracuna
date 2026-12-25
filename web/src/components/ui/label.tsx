@@ -1,3 +1,5 @@
+// Label — oznaka polja forme (shadcn/ui nad Radix Label). Povezuje se sa poljem
+// preko htmlFor/id i daje mu pristupačan naziv (bitno za čitače ekrana).
 import * as React from "react";
 import * as LabelPrimitive from "@radix-ui/react-label";
 import { cn } from "@/lib/utils";

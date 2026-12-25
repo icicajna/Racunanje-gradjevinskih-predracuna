@@ -17,6 +17,10 @@ import { api } from "@/api/client";
 import { useSituacijeMutations, useSituacijeQuery } from "@/hooks/useSituacije";
 import type { PredracunDto, SituacijaDto } from "@/api/types";
 
+// Tab "Situacije": sažetak ugovora (vrijednost, fakturisano, avans, garancija),
+// dugme za novu situaciju (samo ako je predračun izdat i nema okončane) i tabela
+// svih situacija s iznosima. Brisati se može samo posljednja situacija.
+
 interface SituacijeViewProps {
   predracun: PredracunDto;
   onNazad: () => void;
@@ -32,6 +36,8 @@ export function SituacijeView({ predracun, onNazad }: SituacijeViewProps) {
   const { create, remove } = useSituacijeMutations(predracun.id);
   const [zaBrisanje, setZaBrisanje] = useState<SituacijaDto | null>(null);
 
+  // Izvedene vrijednosti: posljednja situacija (jedina koja se smije brisati),
+  // da li već postoji okončana (tad se nove ne mogu praviti) i zbir fakturisanog.
   const zadnja = situacije && situacije.length > 0 ? situacije[situacije.length - 1] : null;
   const imaOkoncanu = situacije?.some((s) => s.tip === "OKONCANA") ?? false;
   const ukupnoFakturisano = (situacije ?? []).reduce((acc, s) => acc + Number(s.ukupnoSaPdv), 0);

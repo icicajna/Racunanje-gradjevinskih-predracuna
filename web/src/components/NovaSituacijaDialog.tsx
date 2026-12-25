@@ -23,14 +23,20 @@ interface NovaSituacijaDialogProps {
   ucitavanje?: boolean;
 }
 
+// Dijalog za kreiranje nove situacije: za svaku stavku predračuna korisnik unese
+// koliko je izvedeno OVAJ put. Prikazuje ugovoreno i izvedeno do sada radi
+// orijentacije; prazni unosi se preskaču. Kod okončane nudi "popuni preostalo".
 export function NovaSituacijaDialog({ predracun, situacije, onKreiraj, ucitavanje }: NovaSituacijaDialogProps) {
   const [open, setOpen] = useState(false);
   const [tip, setTip] = useState<TipSituacije>("PRIVREMENA");
   const [periodOd, setPeriodOd] = useState("");
   const [periodDo, setPeriodDo] = useState("");
   const [napomena, setNapomena] = useState("");
+  // Unos izvedenih količina ovaj put: ključ = id stavke, vrijednost = uneseni tekst.
   const [izvedeno, setIzvedeno] = useState<Record<string, string>>({});
 
+  // Mapa "koliko je svake stavke izvedeno DO SADA" (iz svih ranijih situacija),
+  // da je prikažemo uz svaku stavku. useMemo = računa se samo kad se situacije promijene.
   const kumulativnoDoSadaMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const sit of situacije) {
@@ -49,6 +55,8 @@ export function NovaSituacijaDialog({ predracun, situacije, onKreiraj, ucitavanj
     setIzvedeno({});
   }
 
+  // Za okončanu situaciju: automatski popuni sve preostale količine
+  // (ugovoreno − izvedeno do sada) da se projekat "zatvori" do kraja.
   function popuniPreostalo() {
     const next: Record<string, string> = {};
     for (const s of predracun.stavke) {
@@ -59,6 +67,7 @@ export function NovaSituacijaDialog({ predracun, situacije, onKreiraj, ucitavanj
     setIzvedeno(next);
   }
 
+  // Slanje: uzmi samo stavke s pozitivnim unosom; ako nema nijedne, javi grešku.
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const stavke = predracun.stavke

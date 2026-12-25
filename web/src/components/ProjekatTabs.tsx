@@ -1,3 +1,5 @@
+// Kartice (tabovi) za prebacivanje između dijelova jednog projekta: predračun,
+// situacije, računi, dnevnik. Samo prikaz - koji je aktivan i promjenu drži App.
 import { BookText, FileSpreadsheet, FileText, Receipt } from "lucide-react";
 import { cn } from "@/lib/utils";
 

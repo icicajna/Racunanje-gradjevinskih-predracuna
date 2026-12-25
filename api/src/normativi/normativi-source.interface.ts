@@ -27,7 +27,20 @@ export interface NormativSearchRezultatDto {
   naziv: string;
   jedinica: string;
   grupaRadova: string;
+  /** Poglavlje i grupa (niži nivoi hijerarhije) - za prikaz pune putanje u rezultatu. */
+  poglavlje: string | null;
+  grupe: string | null;
   demo: boolean;
+}
+
+/**
+ * Opseg (grana hijerarhije) za pretragu. Kad je zadan, pretraga se ograničava na
+ * tu vrstu rada / poglavlje / grupu. Prazno = pretraga po cijelom šifarniku.
+ */
+export interface NormativiOpseg {
+  vrsta?: string;
+  poglavlje?: string;
+  grupe?: string;
 }
 
 /** Jedan čvor u hijerarhijskom pregledu (drill-down) normativa. */
@@ -51,8 +64,11 @@ export interface NormativDetaljiDto extends NormativSearchRezultatDto {
 }
 
 export interface NormativiSource {
-  /** Pretraga normativa po šifri ili nazivu (za combobox). */
-  searchNormativi(query: string): Promise<NormativSearchRezultatDto[]>;
+  /**
+   * Pretraga normativa po šifri ili nazivu (za combobox). Opcioni `opseg`
+   * ograničava pretragu na granu hijerarhije (vrsta/poglavlje/grupa).
+   */
+  searchNormativi(query: string, opseg?: NormativiOpseg): Promise<NormativSearchRezultatDto[]>;
 
   /** Nivo 1 drill-downa: sve vrste radova sa brojem pozicija. */
   listVrsteRada(): Promise<StabloCvorDto[]>;
@@ -84,6 +100,16 @@ export interface NormativiSource {
    * Implementacija postavlja i `cijenaAzurirana` na trenutni datum.
    */
   updateResursCijena(id: string, cijena: string, izvorCijene?: string): Promise<ResursDto>;
+
+  /**
+   * Masovna izmjena cijena više resursa odjednom (koristi uvoz cjenovnika).
+   * Implementacija je dužna izvršiti sve izmjene ATOMSKI (transakcija) - ili sve
+   * prođu ili nijedna - i postaviti `cijenaAzurirana` na trenutni datum.
+   * Transakcija je namjerno iza porta: ostatak aplikacije ne zna za bazu.
+   */
+  updateResursCijene(
+    stavke: { id: string; cijena: string; izvorCijene?: string }[],
+  ): Promise<void>;
 }
 
 export const NORMATIVI_SOURCE = "NORMATIVI_SOURCE";

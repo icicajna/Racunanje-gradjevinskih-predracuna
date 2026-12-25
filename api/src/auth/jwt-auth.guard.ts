@@ -2,6 +2,8 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import { JwtService } from "@nestjs/jwt";
 import type { Request } from "express";
 
+// Prošireni tip Express zahtjeva: guard na njega "zalijepi" prijavljenog
+// zaposlenika (iz tokena) pod req.zaposlenik, pa ga rute mogu pročitati.
 export interface ZaposlenikZahtjev extends Request {
   zaposlenik?: { id: string; email: string };
 }
@@ -16,17 +18,21 @@ export interface ZaposlenikZahtjev extends Request {
 export class JwtAuthGuard implements CanActivate {
   constructor(private readonly jwt: JwtService) {}
 
+  // Vraća true (propusti zahtjev) ili baca grešku (blokira). NestJS pozove ovo
+  // prije svake rute koja ima @UseGuards(JwtAuthGuard).
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<ZaposlenikZahtjev>();
-    const token = req.cookies?.token;
+    const token = req.cookies?.token; // token je u httpOnly kolačiću "token"
     if (!token) {
       throw new UnauthorizedException("Niste prijavljeni.");
     }
     try {
+      // Provjeri potpis i rok tokena; ako prođe, izvuci id i email iz njega.
       const payload = await this.jwt.verifyAsync<{ sub: string; email: string }>(token);
       req.zaposlenik = { id: payload.sub, email: payload.email };
       return true;
     } catch {
+      // Token nevažeći ili istekao - tjeramo na ponovnu prijavu.
       throw new UnauthorizedException("Sesija je istekla - prijavite se ponovo.");
     }
   }

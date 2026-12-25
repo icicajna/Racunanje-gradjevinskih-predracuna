@@ -11,12 +11,17 @@ const NAZIV_STATUSA: Record<string, string> = {
   PLACEN: "Plaćen",
 };
 
+/**
+ * PDF izvoz računa (fakture). Isti pristup HTML -> PDF; dokument prikazuje broj
+ * računa, pripadnu situaciju/predračun, iznos, rok i status plaćanja.
+ */
 @Injectable()
 export class RacunPdfExportService {
   async generisiPdf(racun: RacunZaIzvoz): Promise<Buffer> {
     return generisiPdfIzHtml(this.renderHtml(racun));
   }
 
+  // Slaže HTML računa (zaglavlje s podacima + iznos i status plaćanja).
   private renderHtml(racun: RacunZaIzvoz): string {
     return `<!doctype html>
 <html lang="bs">

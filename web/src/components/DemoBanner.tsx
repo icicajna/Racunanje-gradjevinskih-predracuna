@@ -1,5 +1,7 @@
 import { AlertTriangle } from "lucide-react";
 
+// Žuto upozorenje da su cijene/utrošci u bazi probni (demo) podaci. Prikazuje
+// se gdje korisnik radi s normativima da ih ne shvati kao zvanične.
 export function DemoBanner() {
   return (
     <div

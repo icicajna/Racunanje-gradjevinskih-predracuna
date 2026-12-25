@@ -5,6 +5,13 @@ import { PredracuniService } from "../predracuni/predracuni.service";
 import { ObracunService } from "../obracun/obracun.service";
 import { CreateSituacijaDto } from "./dto/create-situacija.dto";
 
+/**
+ * Situacija = obračun STVARNO izvedenih količina radova po izdatom predračunu,
+ * u nekom periodu gradnje. Firma periodično pravi "privremene" situacije (šta je
+ * urađeno od prošlog puta), a na kraju "okončanu" (završni obračun). Svaka
+ * situacija vodi KUMULATIVNO koliko je ukupno izvedeno i, ako ugovor ima avans
+ * i garanciju, računa koliko se avansa odbija i garancije zadržava ovaj put.
+ */
 @Injectable()
 export class SituacijeService {
   constructor(
@@ -14,9 +21,12 @@ export class SituacijeService {
   ) {}
 
   async create(predracunId: string, dto: CreateSituacijaDto) {
+    // Situacija se pravi samo za IZDAT predračun (ugovor je "zaključan").
     const predracun = await this.predracuniService.ensureExists(predracunId);
     this.predracuniService.ensureIzdat(predracun);
 
+    // Dohvati sve ranije situacije (sa stavkama) JEDNIM upitom; ako već postoji
+    // okončana, obračun je gotov.
     const postojeceSituacije = await this.prisma.situacija.findMany({
       where: { predracunId },
       orderBy: { broj: "asc" },
@@ -26,81 +36,66 @@ export class SituacijeService {
       throw new BadRequestException("Predračun već ima okončanu situaciju - obračun je zaključen.");
     }
 
+    // Posljednja (najnovija) ranija stavka situacije po stavci predračuna. Gradimo
+    // mapu iz već dohvaćenih situacija (poredane po broju rastuće -> zadnji upis
+    // pobjeđuje = najveći broj). Time izbjegavamo N+1 upite (ranije je bio po jedan
+    // findFirst za svaku stavku i za svaku neuključenu stavku).
+    const prethodnePoStavci = new Map<string, (typeof postojeceSituacije)[number]["stavke"][number]>();
+    for (const sit of postojeceSituacije) {
+      for (const st of sit.stavke) {
+        prethodnePoStavci.set(st.stavkaPredracunaId, st);
+      }
+    }
+
+    // Mapa stavki predračuna po id-u, za provjeru pripadnosti i dohvat cijena.
     const predracunDetalji = await this.predracuniService.findOne(predracunId);
     const stavkeMap = new Map(predracunDetalji.stavke.map((s) => [s.id, s]));
 
-    const stavkeZaUpis = [];
-    for (const red of dto.stavke) {
+    // Pripremi ulaz za obračun: po jedna stavka iz zahtjeva, sa cijenom iz
+    // predračuna i dosadašnjom kumulativom iz mape (bez dodatnih upita).
+    const ulazStavke = dto.stavke.map((red) => {
       const stavkaPredracuna = stavkeMap.get(red.stavkaPredracunaId);
       if (!stavkaPredracuna) {
         throw new BadRequestException(`Stavka "${red.stavkaPredracunaId}" ne pripada ovom predračunu.`);
       }
-
-      const prethodna = await this.prisma.stavkaSituacije.findFirst({
-        where: { stavkaPredracunaId: red.stavkaPredracunaId, situacija: { predracunId } },
-        orderBy: { situacija: { broj: "desc" } },
-      });
-      const prethodnoKumulativno = prethodna ? new Decimal(prethodna.kumulativnoIzvedeno.toString()) : new Decimal(0);
-      const kumulativnoIzvedeno = prethodnoKumulativno.plus(red.izvedenoOvajPut);
-
-      const jedinicnaCijena = stavkaPredracuna.jedinicnaCijena;
-      const iznosOvajPut = this.obracun.izracunajUkupnoStavke(red.izvedenoOvajPut, jedinicnaCijena);
-      const iznosKumulativno = this.obracun.izracunajUkupnoStavke(
-        kumulativnoIzvedeno.toString(),
-        jedinicnaCijena,
-      );
-
-      stavkeZaUpis.push({
+      const prethodna = prethodnePoStavci.get(red.stavkaPredracunaId);
+      return {
         stavkaPredracunaId: red.stavkaPredracunaId,
         izvedenoOvajPut: red.izvedenoOvajPut,
-        kumulativnoIzvedeno: kumulativnoIzvedeno.toString(),
-        jedinicnaCijena,
-        iznosOvajPut,
-        iznosKumulativno,
-      });
-    }
+        jedinicnaCijena: stavkaPredracuna.jedinicnaCijena,
+        prethodnoKumulativno: prethodna ? prethodna.kumulativnoIzvedeno.toString() : "0",
+      };
+    });
 
-    const totaliOvajPut = this.obracun.izracunajTotals(stavkeZaUpis.map((s) => ({ ukupno: s.iznosOvajPut })));
-
-    let avansOdbijenOvajPut = "0.00";
-    if (predracun.avansProcenat) {
-      const avansUkupno = this.obracun.izracunajGaranciju(
-        predracunDetalji.totals.ukupnoSaPdv,
-        predracun.avansProcenat.toString(),
-      );
-      // % izvršenja mora biti na osnovu CIJELOG projekta (sve stavke predračuna do
-      // sada), ne samo stavki uključenih u ovu situaciju - inače avans ispadne
-      // pogrešan (čak i negativan) čim situacija ne pokriva baš sve pozicije.
-      const ukljuceneIds = new Set(stavkeZaUpis.map((s) => s.stavkaPredracunaId));
-      let ukupnaKumulativnaVrijednost = stavkeZaUpis.reduce(
-        (acc, s) => acc.plus(s.iznosKumulativno),
-        new Decimal(0),
-      );
-      for (const stavka of predracunDetalji.stavke) {
-        if (ukljuceneIds.has(stavka.id)) continue;
-        const prethodna = await this.prisma.stavkaSituacije.findFirst({
-          where: { stavkaPredracunaId: stavka.id, situacija: { predracunId } },
-          orderBy: { situacija: { broj: "desc" } },
-        });
-        if (prethodna) {
-          ukupnaKumulativnaVrijednost = ukupnaKumulativnaVrijednost.plus(prethodna.iznosKumulativno.toString());
-        }
+    // Kumulativna vrijednost stavki koje NISU u ovoj situaciji (za tačan % izvršenja
+    // cijelog projekta) - iz već dohvaćene mape, ponovo bez upita.
+    const ukljuceneIds = new Set(dto.stavke.map((s) => s.stavkaPredracunaId));
+    let kumulativnoNeukljucenih = new Decimal(0);
+    for (const stavka of predracunDetalji.stavke) {
+      if (ukljuceneIds.has(stavka.id)) continue;
+      const prethodna = prethodnePoStavci.get(stavka.id);
+      if (prethodna) {
+        kumulativnoNeukljucenih = kumulativnoNeukljucenih.plus(prethodna.iznosKumulativno.toString());
       }
-      const omjerIzvrsenja = ukupnaKumulativnaVrijednost.dividedBy(predracunDetalji.totals.ukupnoBezPdv);
-      const avansKumulativnoSada = this.obracun.izracunajAvansKumulativno(avansUkupno, omjerIzvrsenja.toString());
-      const avansVecOdbijen = postojeceSituacije
-        .reduce((acc, s) => acc.plus(s.avansOdbijenOvajPut.toString()), new Decimal(0))
-        .toString();
-      avansOdbijenOvajPut = this.obracun.oduzmiIznose(avansKumulativnoSada, avansVecOdbijen);
     }
 
-    const garancijaZadrzanaOvajPut = predracun.garancijaProcenat
-      ? this.obracun.izracunajGaranciju(totaliOvajPut.ukupnoBezPdv, predracun.garancijaProcenat.toString())
-      : "0.00";
+    // Avans već odbijen u ranijim situacijama (za deltu ovaj put).
+    const avansVecOdbijen = postojeceSituacije
+      .reduce((acc, s) => acc.plus(s.avansOdbijenOvajPut.toString()), new Decimal(0))
+      .toString();
 
-    const nakonAvansa = this.obracun.oduzmiIznose(totaliOvajPut.ukupnoSaPdv, avansOdbijenOvajPut);
-    const zaIsplatu = this.obracun.oduzmiIznose(nakonAvansa, garancijaZadrzanaOvajPut);
+    // Sva matematika situacije je u ObracunService-u (čisto, testabilno).
+    const rezultat = this.obracun.izracunajSituaciju({
+      stavke: ulazStavke,
+      kumulativnoNeukljucenih: kumulativnoNeukljucenih.toString(),
+      predracunUkupnoBezPdv: predracunDetalji.totals.ukupnoBezPdv,
+      predracunUkupnoSaPdv: predracunDetalji.totals.ukupnoSaPdv,
+      avansProcenat: predracun.avansProcenat?.toString() ?? null,
+      garancijaProcenat: predracun.garancijaProcenat?.toString() ?? null,
+      avansVecOdbijen,
+    });
 
+    // Redni broj nove situacije = broj zadnje + 1.
     const zadnjaSituacija = postojeceSituacije[postojeceSituacije.length - 1];
     const broj = (zadnjaSituacija?.broj ?? 0) + 1;
 
@@ -112,19 +107,20 @@ export class SituacijeService {
         periodOd: dto.periodOd ? new Date(dto.periodOd) : undefined,
         periodDo: dto.periodDo ? new Date(dto.periodDo) : undefined,
         napomena: dto.napomena,
-        ukupnoBezPdv: totaliOvajPut.ukupnoBezPdv,
-        pdv: totaliOvajPut.pdv,
-        ukupnoSaPdv: totaliOvajPut.ukupnoSaPdv,
-        avansOdbijenOvajPut,
-        garancijaZadrzanaOvajPut,
-        zaIsplatu,
-        stavke: { createMany: { data: stavkeZaUpis } },
+        ukupnoBezPdv: rezultat.ukupnoBezPdv,
+        pdv: rezultat.pdv,
+        ukupnoSaPdv: rezultat.ukupnoSaPdv,
+        avansOdbijenOvajPut: rezultat.avansOdbijenOvajPut,
+        garancijaZadrzanaOvajPut: rezultat.garancijaZadrzanaOvajPut,
+        zaIsplatu: rezultat.zaIsplatu,
+        stavke: { createMany: { data: rezultat.stavke } },
       },
     });
 
     return this.findOne(situacija.id);
   }
 
+  // Sve situacije jednog predračuna, poredane po broju (1, 2, 3...).
   async findAllZaPredracun(predracunId: string) {
     await this.predracuniService.ensureExists(predracunId);
     const situacije = await this.prisma.situacija.findMany({
@@ -146,6 +142,8 @@ export class SituacijeService {
     return this.toResponseDto(situacija);
   }
 
+  // Brisanje situacije. Dozvoljeno samo za POSLJEDNJU (najveći broj) jer bi
+  // brisanje neke ranije pokvarilo kumulativni obračun svih kasnijih.
   async remove(id: string) {
     const situacija = await this.prisma.situacija.findUnique({ where: { id } });
     if (!situacija) {
@@ -178,6 +176,9 @@ export class SituacijeService {
     return situacija;
   }
 
+  // Pretvara zapis situacije (s Decimal poljima) u oblik za frontend: Decimal ->
+  // string, a svaka stavka dobije i podatke iz pripadne stavke predračuna
+  // (šifra, opis, jedinica, ugovorena količina) radi prikaza u tabeli/PDF-u.
   private toResponseDto(situacija: {
     id: string;
     predracunId: string;

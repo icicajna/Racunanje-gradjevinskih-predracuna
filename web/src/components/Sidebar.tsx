@@ -2,14 +2,18 @@ import { ClipboardList, FilePlus2, HardHat, LogOut, UserCircle, Users } from "lu
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+// Lijeva fiksna navigacija (samo prijavljeni dio). Dugmad su "glupa" - ne
+// sadrže logiku, nego pozovu funkcije (on...) koje im App proslijedi. "active"
+// govori koja stavka je trenutno aktivna da se istakne bojom.
+
 interface SidebarProps {
-  active: "lista" | "zaposlenici" | "profil" | null;
+  active: "lista" | "zaposlenici" | "profil" | null; // koja je stranica aktivna
   onNoviPredracun: () => void;
   onProjekti: () => void;
   onZaposlenici: () => void;
   onProfil: () => void;
   onOdjava: () => void;
-  ucitavanje?: boolean;
+  ucitavanje?: boolean; // true dok se novi predračun kreira (onemogući dugme)
 }
 
 export function Sidebar({ active, onNoviPredracun, onProjekti, onZaposlenici, onProfil, onOdjava, ucitavanje }: SidebarProps) {

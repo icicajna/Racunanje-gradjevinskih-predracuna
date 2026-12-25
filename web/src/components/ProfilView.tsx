@@ -7,20 +7,25 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuthQuery, useChangePasswordMutation, porukaGreske } from "@/hooks/useAuth";
 
+// Stranica "Moj profil": prikaz podataka naloga, forma za promjenu lozinke i
+// dugme za odjavu. Zaposlenik ovdje mijenja lozinku koju mu je firma dodijelila.
+
 interface ProfilViewProps {
-  onNazad: () => void;
-  onOdjava: () => void;
+  onNazad: () => void; // povratak na predračun
+  onOdjava: () => void; // odjava
 }
 
 const PRAZNA_FORMA = { stara: "", nova: "", potvrda: "" };
 
 export function ProfilView({ onNazad, onOdjava }: ProfilViewProps) {
-  const { data: zaposlenik, isLoading } = useAuthQuery();
-  const [forma, setForma] = useState(PRAZNA_FORMA);
+  const { data: zaposlenik, isLoading } = useAuthQuery(); // trenutni korisnik
+  const [forma, setForma] = useState(PRAZNA_FORMA); // polja forme za lozinku
   const promjena = useChangePasswordMutation();
 
+  // Slanje forme: prvo provjeri lozinku ovdje (dužina + podudaranje potvrde),
+  // pa pozovi server. Na uspjeh isprazni formu i javi poruku.
   function posalji(e: React.FormEvent) {
-    e.preventDefault();
+    e.preventDefault(); // spriječi klasično slanje forme (reload stranice)
     if (forma.nova.length < 6) {
       toast.error("Nova lozinka mora imati najmanje 6 karaktera.");
       return;

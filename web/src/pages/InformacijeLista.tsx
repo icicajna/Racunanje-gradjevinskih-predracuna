@@ -1,3 +1,6 @@
+// InformacijeLista — javna stranica "Korisne informacije" (ruta "/informacije").
+// Prikazuje listu edukativnih članaka grupisanih po kategoriji; klik vodi na
+// detalj članka (ClanakDetalj). Dio je javnog/marketinškog dijela aplikacije.
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, HardHat, Newspaper } from "lucide-react";
@@ -5,11 +8,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/api/client";
 
 export function InformacijeLista() {
+  // Učitaj sve objavljene članke sa servera.
   const { data: clanci, isLoading } = useQuery({
     queryKey: ["clanci"],
     queryFn: () => api.clanci.list(),
   });
 
+  // Grupiši članke po kategoriji u Map (ključ = naziv kategorije) radi
+  // prikaza u odvojenim sekcijama ispod.
   const poKategoriji = new Map<string, typeof clanci>();
   for (const c of clanci ?? []) {
     const lista = poKategoriji.get(c.kategorija) ?? [];

@@ -15,26 +15,31 @@ export class RacuniController {
     private readonly pdfExportService: RacunPdfExportService,
   ) {}
 
+  // POST /situacije/:situacijaId/racuni - izdaj račun za situaciju.
   @Post("situacije/:situacijaId/racuni")
   create(@Param("situacijaId") situacijaId: string, @Body() dto: CreateRacunDto) {
     return this.racuniService.create(situacijaId, dto);
   }
 
+  // GET /predracuni/:predracunId/racuni - svi računi projekta.
   @Get("predracuni/:predracunId/racuni")
   findAllZaPredracun(@Param("predracunId") predracunId: string) {
     return this.racuniService.findAllZaPredracun(predracunId);
   }
 
+  // GET /racuni/:id - jedan račun.
   @Get("racuni/:id")
   findOne(@Param("id") id: string) {
     return this.racuniService.findOne(id);
   }
 
+  // PATCH /racuni/:id - izmjena (npr. označi plaćeno).
   @Patch("racuni/:id")
   update(@Param("id") id: string, @Body() dto: UpdateRacunDto) {
     return this.racuniService.update(id, dto);
   }
 
+  // GET /racuni/:id/export/pdf - preuzmi PDF računa.
   @Get("racuni/:id/export/pdf")
   async exportPdf(@Param("id") id: string, @Res() res: Response) {
     const racun = await this.racuniService.getRawForExport(id);

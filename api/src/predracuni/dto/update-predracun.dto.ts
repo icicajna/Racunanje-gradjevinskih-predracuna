@@ -1,5 +1,8 @@
 import { IsISO8601, IsNumberString, IsOptional, IsString, MaxLength } from "class-validator";
 
+// Izmjena zaglavlja predračuna. Sve je opciono - šalje se samo ono što se mijenja.
+// Brojevi (koeficijent, procenti) su @IsNumberString: dolaze kao string radi
+// tačnosti (Decimal u bazi), a validator provjerava da je string zaista broj.
 export class UpdatePredracunDto {
   @IsOptional()
   @IsString()

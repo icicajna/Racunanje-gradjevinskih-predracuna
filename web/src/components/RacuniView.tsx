@@ -8,6 +8,10 @@ import { useSituacijeQuery } from "@/hooks/useSituacije";
 import { useRacuniMutations, useRacuniQuery } from "@/hooks/useRacuni";
 import type { PredracunDto, StatusRacuna } from "@/api/types";
 
+// Tab "Računi": gore su situacije koje još nemaju račun (dugme "Izdaj račun"),
+// dole tabela izdatih računa. Status plaćanja se mijenja padajućim izbornikom,
+// a PDF računa se preuzima linkom.
+
 interface RacuniViewProps {
   predracun: PredracunDto;
   onNazad: () => void;
@@ -30,6 +34,7 @@ export function RacuniView({ predracun, onNazad }: RacuniViewProps) {
   const { data: racuni, isLoading: ucitavanjeRacuna } = useRacuniQuery(predracun.id);
   const { create, update } = useRacuniMutations(predracun.id);
 
+  // Situacije za koje još nije izdat račun (one kojima nijedan račun ne odgovara).
   const situacijeBezRacuna = (situacije ?? []).filter(
     (s) => !racuni?.some((r) => r.situacijaId === s.id),
   );

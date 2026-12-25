@@ -4,6 +4,10 @@ import { RacuniController } from "./racuni.controller";
 import { RacuniService } from "./racuni.service";
 import { RacunPdfExportService } from "./racun-pdf-export.service";
 
+/**
+ * Modul za račune (fakture) vezane za situacije. Sadrži i svoj PDF izvoz računa.
+ * Uvozi ObracunModule radi iznosa/PDV-a.
+ */
 @Module({
   imports: [ObracunModule],
   controllers: [RacuniController],

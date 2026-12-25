@@ -13,12 +13,19 @@ const NAZIV_TIPA: Record<string, string> = {
   OKONCANA: "Okončana situacija",
 };
 
+/**
+ * PDF izvoz jedne situacije. Isti pristup kao kod predračuna (HTML -> PDF preko
+ * zajedničkog helpera), ali tabela prikazuje izvedene količine: ugovoreno,
+ * izvedeno ovaj put, kumulativno, % izvršenja, cijenu i iznos.
+ */
 @Injectable()
 export class SituacijaPdfExportService {
   async generisiPdf(situacija: SituacijaZaIzvoz): Promise<Buffer> {
     return generisiPdfIzHtml(this.renderHtml(situacija));
   }
 
+  // Slaže HTML situacije: stavke grupisane po grupi radova; za svaku stavku
+  // % izvršenja = kumulativno / ugovoreno × 100 (ili "-" ako ugovoreno = 0).
   private renderHtml(situacija: SituacijaZaIzvoz): string {
     const grupe = new Map<string, (StavkaSituacije & { stavkaPredracuna: StavkaPredracuna })[]>();
     for (const s of situacija.stavke) {

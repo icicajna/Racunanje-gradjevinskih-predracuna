@@ -22,6 +22,11 @@ import { api, ApiError } from "@/api/client";
 import { usePredracunMutations, usePredracunQuery } from "@/hooks/usePredracun";
 import { useLogoutMutation } from "@/hooks/useAuth";
 
+// Glavni ekran prijavljenog (firminog) dijela aplikacije. Drži koji je predračun
+// otvoren i koji se "prikaz" gleda (predračun, lista projekata, situacije,
+// računi, dnevnik, zaposlenici, profil), i slaže sve komponente oko toga.
+
+// Mogući prikazi u glavnom dijelu (mijenjaju se klikom u Sidebaru/tabovima).
 type Prikaz = "predracun" | "lista" | "situacije" | "racuni" | "dnevnik" | "zaposlenici" | "profil";
 
 function porukaGreske(e: unknown): string {
@@ -33,11 +38,15 @@ export default function App() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const logout = useLogoutMutation();
+  // Lokalno stanje ekrana: koji predračun je otvoren, koja je stavka označena
+  // (za panel analize), tekst pretrage normativa i koji se prikaz gleda.
   const [predracunId, setPredracunId] = useState<string | null>(null);
   const [selectedStavkaId, setSelectedStavkaId] = useState<string | null>(null);
   const [normativQuery, setNormativQuery] = useState("");
   const [prikaz, setPrikaz] = useState<Prikaz>("predracun");
 
+  // Pri prvom učitavanju: otvori zadnji predračun, a ako ga nema (prazna baza),
+  // automatski napravi novi - da korisnik odmah ima s čim raditi.
   const bootstrap = useQuery({
     queryKey: ["bootstrap"],
     queryFn: async () => {
@@ -46,6 +55,7 @@ export default function App() {
     },
   });
 
+  // Kad bootstrap dohvati predračun, zapamti njegov id i stavi ga u keš.
   useEffect(() => {
     if (bootstrap.data) {
       setPredracunId(bootstrap.data.id);
@@ -56,6 +66,8 @@ export default function App() {
   const predracunQuery = usePredracunQuery(predracunId);
   const predracun = predracunQuery.data;
 
+  // Ako označena stavka nestane (npr. obrisana), poništi selekciju da panel
+  // analize ne pokazuje nešto čega više nema.
   useEffect(() => {
     if (predracun && selectedStavkaId && !predracun.stavke.some((s) => s.id === selectedStavkaId)) {
       setSelectedStavkaId(null);
@@ -65,9 +77,11 @@ export default function App() {
   const { updateHeader, addNormativ, addRucna, updateStavka, removeStavka, reorderStavke, izdaj, vratiUIzradu } =
     usePredracunMutations(predracunId);
 
+  // Odjava: pozovi odjavu pa vrati korisnika na početnu stranicu.
   const odjava = () =>
     logout.mutate(undefined, { onSuccess: () => navigate("/", { replace: true }) });
 
+  // Kreiranje novog predračuna iz Sidebara: napravi, otvori ga i pređi na prikaz.
   const noviPredracun = useMutation({
     mutationFn: () => api.createPredracun(),
     onSuccess: (data) => {
@@ -80,10 +94,13 @@ export default function App() {
     onError: (e) => toast.error(porukaGreske(e)),
   });
 
+  // Izvedene vrijednosti: označena stavka (objekat), je li se nešto učitava i
+  // je li predračun izdat (zaključan) - od čega zavisi je li interfejs "read-only".
   const selektovanaStavka = predracun?.stavke.find((s) => s.id === selectedStavkaId) ?? null;
   const ucitavanje = bootstrap.isLoading || predracunQuery.isLoading;
   const izdat = predracun?.status === "IZDAT";
 
+  // Ako bootstrap padne (npr. server nedostupan), prikaži urednu poruku umjesto praznog ekrana.
   if (bootstrap.isError) {
     return (
       <div className="flex min-h-screen items-center justify-center p-6">
@@ -95,6 +112,8 @@ export default function App() {
     );
   }
 
+  // Raspored: lijevo fiksni Sidebar, desno glavni sadržaj koji se mijenja prema
+  // "prikaz". Dole fiksni TotalsFooter (ukupni iznosi) samo na prikazu predračuna.
   return (
     <div className="min-h-screen">
       <Sidebar

@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Get,
@@ -15,30 +14,32 @@ import { FileInterceptor } from "@nestjs/platform-express";
 import type { Response } from "express";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { NormativiService } from "../normativi/normativi.service";
-import { PredracuniService } from "../predracuni/predracuni.service";
-import { CijeneImportService } from "./cijene-import.service";
+import { CijeneService } from "./cijene.service";
 import { CijeneExportService } from "./cijene-export.service";
 import { UpdateCijenaDto } from "./dto/update-cijena.dto";
 
+// Rute za cijene resursa pod /resursi: izmjena pojedinačne cijene, izvoz
+// cjenovnika u Excel i uvoz cjenovnika iz CSV/XLSX. Izmjena i uvoz traže prijavu;
+// izvoz je ostavljen javnim (samo čita podatke). Kontroler je tanak: sva
+// aplikaciona logika (izmjena + kaskada, uvoz) je u CijeneService.
 @Controller("resursi")
 export class CijeneController {
   constructor(
     private readonly normativiService: NormativiService,
-    private readonly predracuniService: PredracuniService,
-    private readonly cijeneImportService: CijeneImportService,
+    private readonly cijeneService: CijeneService,
     private readonly cijeneExportService: CijeneExportService,
   ) {}
 
+  // PATCH /resursi/:id/cijena - promijeni cijenu jednog resursa; servis odmah
+  // kaskadno preračuna sve stavke predračuna "u izradi" koje taj resurs koriste
+  // i vrati koliko ih je pogođeno (za poruku korisniku).
   @Patch(":id/cijena")
   @UseGuards(JwtAuthGuard)
-  async updateCijena(@Param("id") id: string, @Body() dto: UpdateCijenaDto) {
-    const resurs = await this.normativiService.updateResursCijena(id, dto.cijena, dto.izvorCijene);
-    const { azuriranoStavki, azuriranoPredracuna } = await this.predracuniService.preracunajStavkeZaResurse([
-      id,
-    ]);
-    return { resurs, azuriranoStavki, azuriranoPredracuna };
+  updateCijena(@Param("id") id: string, @Body() dto: UpdateCijenaDto) {
+    return this.cijeneService.azurirajCijenu(id, dto.cijena, dto.izvorCijene);
   }
 
+  // GET /resursi/izvoz - preuzmi trenutni cjenovnik kao .xlsx (za ručno uređivanje).
   @Get("izvoz")
   async izvoz(@Res() res: Response) {
     const resursi = await this.normativiService.listResursi();
@@ -50,47 +51,13 @@ export class CijeneController {
     res.send(buffer);
   }
 
+  // POST /resursi/uvoz - učitaj cjenovnik iz priloženog fajla (polje "fajl").
+  // FileInterceptor hvata upload; fajl stiže u memoriji kao Buffer. Sva obrada
+  // (parsiranje, validacija, atomski upis, kaskada) je u servisu.
   @Post("uvoz")
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(FileInterceptor("fajl"))
-  async uvoz(@UploadedFile() fajl: Express.Multer.File) {
-    if (!fajl) {
-      throw new BadRequestException("Fajl sa cjenovnikom nije priložen.");
-    }
-
-    const jeCsv = /\.csv$/i.test(fajl.originalname) || fajl.mimetype === "text/csv";
-    const redovi = jeCsv
-      ? this.cijeneImportService.parsirajCsv(fajl.buffer.toString("utf-8"))
-      : await this.cijeneImportService.parsirajXlsx(fajl.buffer);
-
-    if (redovi.length === 0) {
-      throw new BadRequestException(
-        'Fajl nije prepoznat ili ne sadrži redove - provjerite da li postoji kolona "Šifra".',
-      );
-    }
-
-    const sviResursi = await this.normativiService.listResursi();
-    const poznatiPoSifri = new Map(sviResursi.map((r) => [r.sifra, r.id]));
-
-    const { validni, nepoznateSifre, greske } = this.cijeneImportService.validirajRedove(
-      redovi,
-      poznatiPoSifri,
-    );
-
-    for (const red of validni) {
-      await this.normativiService.updateResursCijena(red.resursId, red.cijena, red.izvor);
-    }
-
-    const { azuriranoStavki, azuriranoPredracuna } = await this.predracuniService.preracunajStavkeZaResurse(
-      validni.map((v) => v.resursId),
-    );
-
-    return {
-      azurirano: validni.length,
-      nepoznateSifre,
-      greske,
-      azuriranoStavki,
-      azuriranoPredracuna,
-    };
+  uvoz(@UploadedFile() fajl: Express.Multer.File) {
+    return this.cijeneService.uveziCjenovnik(fajl);
   }
 }

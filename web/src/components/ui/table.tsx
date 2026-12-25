@@ -1,3 +1,8 @@
+// Table — set tankih omotača oko standardnih HTML tabelarnih elemenata
+// (shadcn/ui), sa jednoobraznim stilom. Izvezeni dijelovi odgovaraju HTML-u:
+//   Table (<table> u skrol-kontejneru), TableHeader (<thead>), TableBody (<tbody>),
+//   TableRow (<tr>), TableHead (<th> ćelija zaglavlja), TableCell (<td> ćelija).
+//   Koristi se npr. u StavkeTable za prikaz pozicija predračuna.
 import * as React from "react";
 import { cn } from "@/lib/utils";
 

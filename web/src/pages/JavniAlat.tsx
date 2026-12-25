@@ -15,6 +15,8 @@ import { TotalsFooter } from "@/components/TotalsFooter";
 import { api, ApiError } from "@/api/client";
 import { useJavniPredracunMutations, useJavniPredracunQuery } from "@/hooks/useJavniPredracun";
 
+// Ključ pod kojim u sessionStorage pamtimo id tekućeg javnog predračuna,
+// da isti predračun preživi slučajno osvježavanje stranice u istoj kartici.
 const SESSION_KLJUC = "javniPredracunId";
 
 /**
@@ -25,6 +27,8 @@ const SESSION_KLJUC = "javniPredracunId";
  */
 const JAVNI_MAX_STAVKI = 20;
 
+// Pretvara bilo kakvu grešku u čitljivu poruku: poznatu API grešku prikažemo
+// doslovno, a sve ostalo generičkom porukom (ne otkrivamo interne detalje).
 function porukaGreske(e: unknown): string {
   if (e instanceof ApiError) return e.message;
   return "Došlo je do neočekivane greške. Pokušajte ponovo.";
@@ -37,11 +41,13 @@ function porukaGreske(e: unknown): string {
  */
 export function JavniAlat() {
   const qc = useQueryClient();
-  const [predracunId, setPredracunId] = useState<string | null>(null);
-  const [selectedStavkaId, setSelectedStavkaId] = useState<string | null>(null);
-  const [normativQuery, setNormativQuery] = useState("");
-  const [prikaziPretplatu, setPrikaziPretplatu] = useState(false);
+  const [predracunId, setPredracunId] = useState<string | null>(null); // id aktivnog predračuna
+  const [selectedStavkaId, setSelectedStavkaId] = useState<string | null>(null); // stavka prikazana u panelu analize
+  const [normativQuery, setNormativQuery] = useState(""); // tekst pretrage normativa u sidebaru
+  const [prikaziPretplatu, setPrikaziPretplatu] = useState(false); // da li je otvoren paywall dijalog
 
+  // Bootstrap: pri prvom ulasku pokušaj učitati predračun iz prethodne sesije
+  // (id iz sessionStorage); ako ga nema ili više ne postoji na serveru, kreiraj nov.
   const bootstrap = useQuery({
     queryKey: ["javni-bootstrap"],
     queryFn: async () => {
@@ -57,6 +63,8 @@ export function JavniAlat() {
     },
   });
 
+  // Kad bootstrap vrati predračun: zapamti id, upiši ga u sessionStorage i
+  // ubaci podatke u React Query keš (da ih useJavniPredracunQuery odmah ima).
   useEffect(() => {
     if (bootstrap.data) {
       setPredracunId(bootstrap.data.id);
@@ -68,6 +76,8 @@ export function JavniAlat() {
   const predracunQuery = useJavniPredracunQuery(predracunId);
   const predracun = predracunQuery.data;
 
+  // Ako je selektovana stavka u međuvremenu obrisana (npr. nakon reorder/brisanja),
+  // poništi selekciju da panel analize ne pokazuje nepostojeću stavku.
   useEffect(() => {
     if (predracun && selectedStavkaId && !predracun.stavke.some((s) => s.id === selectedStavkaId)) {
       setSelectedStavkaId(null);
@@ -77,6 +87,7 @@ export function JavniAlat() {
   const { updateHeader, addNormativ, addRucna, updateStavka, removeStavka, reorderStavke } =
     useJavniPredracunMutations(predracunId, () => setPrikaziPretplatu(true));
 
+  // Trenutni broj pozicija i da li je dostignut besplatni limit (za prikaz brojača i paywalla).
   const brojStavki = predracun?.stavke.length ?? 0;
   const dostignutLimit = brojStavki >= JAVNI_MAX_STAVKI;
 
@@ -97,6 +108,7 @@ export function JavniAlat() {
     addRucna.mutate(data);
   }
 
+  // "Počni ispočetka": kreira potpuno nov prazan javni predračun i zamijeni tekući.
   const pocniIspocetka = useMutation({
     mutationFn: () => api.javni.createPredracun(),
     onSuccess: (data) => {
@@ -109,6 +121,7 @@ export function JavniAlat() {
     onError: (e) => toast.error(porukaGreske(e)),
   });
 
+  // Objekat selektovane stavke (za panel analize) i zbirni indikator učitavanja.
   const selektovanaStavka = predracun?.stavke.find((s) => s.id === selectedStavkaId) ?? null;
   const ucitavanje = bootstrap.isLoading || predracunQuery.isLoading;
 

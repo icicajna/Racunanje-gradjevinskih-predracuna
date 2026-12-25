@@ -1,3 +1,6 @@
+// ClanakDetalj — javna stranica jednog članka (ruta "/informacije/:id").
+// Čita id iz URL-a, dohvata članak sa servera i prikazuje njegov naslov,
+// kategoriju, datum i cijeli sadržaj (whitespace-pre-wrap čuva prelome redova).
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, HardHat } from "lucide-react";
@@ -6,7 +9,8 @@ import { formatDatum } from "@/lib/format";
 import { api } from "@/api/client";
 
 export function ClanakDetalj() {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useParams<{ id: string }>(); // id članka iz rute
+  // Dohvati članak; enabled:!!id sprječava poziv dok id nije poznat.
   const { data: clanak, isLoading, isError } = useQuery({
     queryKey: ["clanak", id],
     queryFn: () => api.clanci.get(id as string),

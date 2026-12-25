@@ -2,10 +2,15 @@ import { Calculator } from "lucide-react";
 import { formatKM, sentenceCase } from "@/lib/format";
 import type { StavkaPredracunaDto } from "@/api/types";
 
+// Bočni panel koji za IZABRANU stavku pokazuje raščlanu cijene: koliko otpada
+// na materijal, rad i mašine, direktni trošak, koeficijent i konačnu jediničnu
+// cijenu. Za ručne stavke (bez raščlane) pokazuje samo unesenu cijenu.
+
 interface AnalizaCijenePanelProps {
-  stavka: StavkaPredracunaDto | null;
+  stavka: StavkaPredracunaDto | null; // null = ništa nije izabrano
 }
 
+// Jedan red panela: oznaka (sitno, sivo) iznad vrijednosti; "naglasena" za zbirove.
 function Red({ oznaka, vrijednost, naglasena }: { oznaka: string; vrijednost: string; naglasena?: boolean }) {
   return (
     <div className={`py-1.5 ${naglasena ? "font-semibold" : ""}`}>
@@ -26,6 +31,7 @@ export function AnalizaCijenePanel({ stavka }: AnalizaCijenePanelProps) {
         Analiza cijene
       </div>
 
+      {/* Tri moguća stanja: ništa izabrano / izabrana ručna stavka / izabrana normativna. */}
       {!stavka && (
         <p className="text-sm text-muted-foreground">
           Izaberite poziciju u tabeli da biste vidjeli raščlanu cijene po materijalu, radu i mašinama.
@@ -47,6 +53,7 @@ export function AnalizaCijenePanel({ stavka }: AnalizaCijenePanelProps) {
         <div className="divide-y text-sm">
           <div className="pb-2">
             <p className="font-medium">{stavka.sifra}</p>
+            {/* Prikaži poglavlje (kraći, čitljiviji naziv), a ako ga nema - puni opis. */}
             <p className="text-muted-foreground">
               {stavka.poglavlje ? sentenceCase(stavka.poglavlje) : stavka.opis}
             </p>

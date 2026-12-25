@@ -1,3 +1,6 @@
+// Hookovi za situacije jednog predračuna: lista, kreiranje i brisanje. Nakon
+// izmjene se ["situacije", predracunId] "invalidira" (označi zastarjelim) pa
+// React Query sam povuče osvježenu listu.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, ApiError } from "@/api/client";

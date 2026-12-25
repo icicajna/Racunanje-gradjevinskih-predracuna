@@ -35,10 +35,12 @@ export async function generisiPdfIzHtml(html: string): Promise<Buffer> {
     });
     return Buffer.from(pdfBuffer);
   } catch (greska) {
-    // PRIVREMENA DIJAGNOSTIKA: vraćamo stvarni uzrok da ga vidimo u browseru.
+    // Stvarni uzrok logujemo na server (za dijagnostiku), a korisniku vraćamo
+    // generičku poruku - ne otkrivamo interne detalje kroz HTTP odgovor.
     console.error("PDF generisanje nije uspjelo:", greska);
-    const poruka = greska instanceof Error ? greska.message : String(greska);
-    throw new InternalServerErrorException(`PDF greška: ${poruka}`);
+    throw new InternalServerErrorException(
+      "Došlo je do greške prilikom generisanja PDF-a.",
+    );
   } finally {
     if (browser) await browser.close();
   }

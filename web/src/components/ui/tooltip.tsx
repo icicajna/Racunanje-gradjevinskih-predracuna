@@ -1,7 +1,12 @@
+// shadcn/ui "tooltip" komponenta (standardni gotov dio) nad Radix UI-jem.
+// Daje oblačić s objašnjenjem na hover/fokus. Koristi se npr. na ikonicama u
+// tabeli stavki. TooltipContent je stilizovani sadržaj oblačića.
 import * as React from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { cn } from "@/lib/utils";
 
+// Re-izvoz Radix dijelova pod kraćim imenima: Provider (omotač), Root (jedan
+// tooltip), Trigger (element na koji se "kači").
 const TooltipProvider = TooltipPrimitive.Provider;
 const Tooltip = TooltipPrimitive.Root;
 const TooltipTrigger = TooltipPrimitive.Trigger;

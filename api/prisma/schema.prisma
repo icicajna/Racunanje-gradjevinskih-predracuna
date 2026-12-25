@@ -114,6 +114,7 @@ model Predracun {
   situacije    Situacija[]
   racuni       Racun[]
   dnevnikUnosi DnevnikUnos[]
+  dnevnikZaglavlje DnevnikZaglavlje?
 
   @@map("predracuni")
 }
@@ -150,6 +151,10 @@ model StavkaPredracuna {
   normativ  Normativ? @relation(fields: [normativId], references: [id], onDelete: SetNull)
   stavkeSituacije StavkaSituacije[]
 
+  // Indeksi na strane ključeve: ubrzavaju učitavanje stavki predračuna i kaskadno
+  // preračunavanje (filter po normativId). Prisma ne pravi FK indekse automatski.
+  @@index([predracunId])
+  @@index([normativId])
   @@map("stavke_predracuna")
 }
 
@@ -202,6 +207,9 @@ model StavkaSituacije {
   stavkaPredracuna StavkaPredracuna @relation(fields: [stavkaPredracunaId], references: [id], onDelete: Restrict)
 
   @@unique([situacijaId, stavkaPredracunaId])
+  // situacijaId je već pokriven gornjim composite unique indeksom (prva kolona).
+  // Dodajemo indeks na stavkaPredracunaId jer se po njemu traži kumulativa stavke.
+  @@index([stavkaPredracunaId])
   @@map("stavke_situacije")
 }
 
@@ -259,6 +267,9 @@ model Racun {
   situacija Situacija @relation(fields: [situacijaId], references: [id], onDelete: Restrict)
   predracun Predracun @relation(fields: [predracunId], references: [id], onDelete: Cascade)
 
+  // situacijaId je već @unique (indeksiran). Indeks na predracunId ubrzava
+  // dohvat svih računa jednog predračuna.
+  @@index([predracunId])
   @@map("racuni")
 }
 
@@ -268,13 +279,34 @@ model Racun {
 model DnevnikUnos {
   id                 String   @id @default(cuid())
   predracunId        String
+  /// Redni broj lista u dnevniku (automatski; raste po predračunu). Zvanični
+  /// obrazac ima "List" broj u zaglavlju svake dnevne stranice.
+  listBroj           Int?
   datum              DateTime @default(now())
   vremenskiUslovi    String?
+  /// Temperatura zraka (°C) - polje zvaničnog obrasca. Decimal da dozvoli npr. 18.5.
+  temperaturaZraka   Decimal? @db.Decimal(4, 1)
+  /// Vodostaj (m) - slobodan tekst (često "-"), polje zvaničnog obrasca.
+  vodostaj           String?
+  /// Temperatura gradiva/betona (°C) - polje zvaničnog obrasca.
+  temperaturaGradiva Decimal? @db.Decimal(4, 1)
   brojRadnika        Int?
+  /// Struktura/broj zaposlenika na radu (tabela "Stručna osposobljenost i
+  /// tehnička opremljenost izvođača" - dio "Zaposlenici"). Slobodan tekst.
+  radnaSnaga         String?
+  /// Strojevi/mehanizacija na gradilištu (dio iste tabele - "Strojevi").
   mehanizacija       String?
+  /// Upis osobe koja vodi građevinski dnevnik (opis izvedenih radova). Glavno
+  /// tekstualno polje dnevne stranice.
   opisRadova         String
   materijalIsporucen String?
+  /// Upis i potpis nadzornog inženjera i drugih osoba (donji blok obrasca).
+  upisNadzora        String?
   napomena           String?
+  /// Potpisnici dnevne stranice (snapshot imena): odgovorna osoba koja vodi
+  /// građenje/radove i nadzorni inženjer.
+  potpisVoditelj     String?
+  potpisNadzor       String?
   /// Snapshot imena zaposlenika koji je napravio unos (ne FK - istorijski zapis
   /// ostaje tačan i ako se zaposlenik kasnije preimenuje/ukloni).
   autor              String
@@ -282,5 +314,57 @@ model DnevnikUnos {
 
   predracun Predracun @relation(fields: [predracunId], references: [id], onDelete: Cascade)
 
+  // Indeks na predracunId - dnevnik se uvijek čita po predračunu (gradilištu).
+  @@index([predracunId])
   @@map("dnevnik_unosi")
+}
+
+/// Zaglavlje (naslovne stranice) zvaničnog građevinskog dnevnika - podaci o
+/// gradilištu koji se popunjavaju jednom po predračunu: izvođač, građevinska
+/// dozvola, odgovorne osobe, stručni nadzor i datumi građenja. 1:1 s predračunom.
+/// Naziv objekta i investitora čitamo s predračuna; ovdje su samo dodatna
+/// zvanična polja koja predračun nema.
+model DnevnikZaglavlje {
+  id          String @id @default(cuid())
+  predracunId String @unique
+
+  // Izvođač radova (naziv/adresa/OIB)
+  izvodjacNaziv  String?
+  izvodjacAdresa String?
+  izvodjacOIB    String?
+
+  // Investitor - naziv se čita s predračuna; ovdje dodatna adresa/sjedište.
+  investitorAdresa String?
+
+  /// Građevina / dio građevine / radovi - mjesto građenja / adresa.
+  gradjevinaOpis String?
+
+  // Građevinska dozvola / rješenje o tipskom projektu
+  dozvolaKlasa  String?
+  dozvolaUrbroj String?
+  dozvolaDatum  DateTime?
+
+  // Odgovorna osoba koja vodi građenje / izvođenje radova (+ akt o imenovanju)
+  odgovornaOsobaIme String?
+  odgovornaOsobaAkt String?
+
+  /// Stručni nadzor - lista nadzornih inženjera kao JSON niz {ime, akt}.
+  /// JSON (a ne zasebna tabela) jer je to rijetko mijenjan metapodatak za prikaz.
+  nadzorniInzenjeri Json?
+  glavniNadzorniIme String?
+  glavniNadzorniAkt String?
+  nadzorFirmaNaziv  String?
+  nadzorFirmaOIB    String?
+
+  // Građenje / izvođenje radova - datumi
+  prijavaPocetka  DateTime?
+  pocetakRadova   DateTime?
+  zavrsetakRadova DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  predracun Predracun @relation(fields: [predracunId], references: [id], onDelete: Cascade)
+
+  @@map("dnevnik_zaglavlja")
 }

@@ -1,3 +1,7 @@
+// LoginPage — stranica za prijavu zaposlenika firme (email + lozinka).
+// Nema javne registracije: naloge kreira administrator, a zaposlenik se ovdje
+// samo prijavljuje. Uspješna prijava postavlja httpOnly JWT cookie (vidi useAuth)
+// i preusmjerava korisnika u glavnu aplikaciju (/aplikacija).
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { HardHat, Loader2 } from "lucide-react";
@@ -9,10 +13,13 @@ import { useLoginMutation, porukaGreske } from "@/hooks/useAuth";
 export function LoginPage() {
   const [email, setEmail] = useState("");
   const [lozinka, setLozinka] = useState("");
-  const [greska, setGreska] = useState<string | null>(null);
+  const [greska, setGreska] = useState<string | null>(null); // poruka greške za prikaz korisniku
   const login = useLoginMutation();
   const navigate = useNavigate();
 
+  // Slanje forme: poziva login mutaciju; kod uspjeha vodi u aplikaciju
+  // (replace:true da se login ne vrati preko "nazad" dugmeta), kod greške
+  // ispisuje čitljivu poruku (porukaGreske pretvara API grešku u tekst).
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setGreska(null);

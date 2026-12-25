@@ -8,16 +8,21 @@ import { formatDatum, formatKM } from "@/lib/format";
 import { usePredracuniListaQuery } from "@/hooks/usePredracuniLista";
 import type { FazaRealizacije, StatusPredracuna } from "@/api/types";
 
+// Lista svih projekata (predračuna) s filterom po statusu. Klik na red otvara
+// taj predračun (onOdaberi). Faza realizacije se prikazuje obojenom značkom.
+
 interface PredracuniListaProps {
-  onOdaberi: (id: string) => void;
+  onOdaberi: (id: string) => void; // poziva se s id-em izabranog projekta
 }
 
+// Dugmad filtera: Svi / U izradi / Izdati (status undefined = svi).
 const FILTERI: { label: string; status?: StatusPredracuna }[] = [
   { label: "Svi" },
   { label: "U izradi", status: "NACRT" },
   { label: "Izdati", status: "IZDAT" },
 ];
 
+// Prevod faze realizacije u čitljiv naziv za prikaz.
 const NAZIV_FAZE: Record<FazaRealizacije, string> = {
   U_IZRADI: "U izradi",
   IZDATO: "Izdato",
@@ -25,6 +30,7 @@ const NAZIV_FAZE: Record<FazaRealizacije, string> = {
   ZAVRSENO: "Završeno",
 };
 
+// Boja značke po fazi (siva -> plava -> žuta -> zelena, kako projekat napreduje).
 const BOJA_FAZE: Record<FazaRealizacije, string> = {
   U_IZRADI: "bg-secondary text-secondary-foreground",
   IZDATO: "bg-blue-100 text-blue-800",

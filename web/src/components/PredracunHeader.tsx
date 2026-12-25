@@ -16,6 +16,12 @@ import {
 import type { PredracunDto } from "@/api/types";
 import { datumZaInput } from "@/lib/format";
 
+// Zaglavlje predračuna: naziv objekta, investitor, datum, koeficijent i (za
+// firmine) avans/garancija, plus dugmad izdaj/vrati-u-izradu. Polja se čuvaju
+// AUTOMATSKI dok korisnik kuca (debounce), bez dugmeta "Sačuvaj".
+
+// Skup polja zaglavlja koja se mogu poslati na izmjenu (sva su opciona -
+// šalje se samo ono što se promijenilo).
 type HeaderPatch = Partial<{
   nazivObjekta: string;
   investitor: string;
@@ -43,7 +49,10 @@ export function PredracunHeader({
   onOtvoriSituacije,
   javni = false,
 }: PredracunHeaderProps) {
+  // Izdat = zaključan (sva polja onemogućena). Javni predračuni nemaju taj status.
   const izdat = !javni && predracun.status === "IZDAT";
+  // Lokalne kopije polja (da unos bude trenutan), uz indikator "saving" i
+  // reference na debounce tajmer i "čekaonicu" izmjena.
   const [naziv, setNaziv] = useState(predracun.nazivObjekta);
   const [investitor, setInvestitor] = useState(predracun.investitor);
   const [datum, setDatum] = useState(datumZaInput(predracun.datum));
@@ -55,6 +64,7 @@ export function PredracunHeader({
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const cekaUpis = useRef<HeaderPatch>({});
 
+  // Kad se otvori DRUGI predračun (promijeni se id), napuni polja njegovim podacima.
   useEffect(() => {
     setNaziv(predracun.nazivObjekta);
     setInvestitor(predracun.investitor);
@@ -64,6 +74,8 @@ export function PredracunHeader({
     setGarancijaProcenat(predracun.garancijaProcenat ?? "");
   }, [predracun.id]);
 
+  // Automatsko čuvanje s odgodom (debounce 600ms): spoji izmjenu s eventualnim
+  // ranije zakazanim izmjenama i tek nakon pauze u kucanju pošalji sve odjednom.
   function scheduleSave(patch: HeaderPatch) {
     // Spoji sa već zakazanim izmjenama (ne zamijeni) - inače brza izmjena dva
     // polja unutar debounce prozora briše prethodno polje iz zahtjeva.
@@ -176,6 +188,7 @@ export function PredracunHeader({
           />
         </div>
         <div className="space-y-1">
+          {/* inline-flex drži Info ikonicu u ravni s tekstom labele (inače "bježi" gore). */}
           <Label htmlFor="koeficijent" className="inline-flex items-center gap-1">
             Koeficijent režije i dobiti
             <Tooltip>

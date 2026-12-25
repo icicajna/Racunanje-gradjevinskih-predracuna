@@ -11,6 +11,7 @@ import {
   ValidateNested,
 } from "class-validator";
 
+// Jedan red situacije: koja stavka predračuna i koliko je izvedeno OVAJ put.
 class StavkaSituacijeDto {
   @IsString()
   stavkaPredracunaId!: string;
@@ -19,6 +20,8 @@ class StavkaSituacijeDto {
   izvedenoOvajPut!: string;
 }
 
+// Podaci za novu situaciju. @IsIn dozvoljava samo dvije vrijednosti tipa.
+// periodOd/Do i napomena su opcioni; stavke su obavezne (bar jedna).
 export class CreateSituacijaDto {
   @IsIn(["PRIVREMENA", "OKONCANA"])
   tip!: "PRIVREMENA" | "OKONCANA";

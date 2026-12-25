@@ -14,27 +14,32 @@ export class SituacijeController {
     private readonly pdfExportService: SituacijaPdfExportService,
   ) {}
 
+  // POST /predracuni/:predracunId/situacije - napravi novu situaciju za predračun.
   @Post("predracuni/:predracunId/situacije")
   create(@Param("predracunId") predracunId: string, @Body() dto: CreateSituacijaDto) {
     return this.situacijeService.create(predracunId, dto);
   }
 
+  // GET .../situacije - sve situacije jednog predračuna.
   @Get("predracuni/:predracunId/situacije")
   findAllZaPredracun(@Param("predracunId") predracunId: string) {
     return this.situacijeService.findAllZaPredracun(predracunId);
   }
 
+  // GET /situacije/:id - jedna situacija sa stavkama i iznosima.
   @Get("situacije/:id")
   findOne(@Param("id") id: string) {
     return this.situacijeService.findOne(id);
   }
 
+  // DELETE /situacije/:id - obriši (samo posljednju). HttpCode 204 = uspjeh bez tijela.
   @Delete("situacije/:id")
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(@Param("id") id: string) {
     await this.situacijeService.remove(id);
   }
 
+  // GET /situacije/:id/export/pdf - preuzmi PDF situacije.
   @Get("situacije/:id/export/pdf")
   async exportPdf(@Param("id") id: string, @Res() res: Response) {
     const situacija = await this.situacijeService.getRawForExport(id);

@@ -1,3 +1,7 @@
+// Button — osnovna shadcn/ui komponenta dugmeta (koristi se kroz cijelu aplikaciju).
+// cva definiše varijante izgleda (variant: default/secondary/outline/ghost/destructive/link)
+// i veličine (size: default/sm/lg/icon). Prop asChild=true renderuje dugme kao Radix Slot,
+// pa stilovi dugmeta mogu obući npr. <Link> umjesto <button> (<Button asChild><Link/></Button>).
 import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";

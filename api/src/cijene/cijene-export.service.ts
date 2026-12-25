@@ -3,7 +3,11 @@ import ExcelJS from "exceljs";
 import { ResursDto } from "../normativi/normativi-source.interface";
 import { formatirajDatum } from "../common/format.util";
 
-/** Generiše Excel cjenovnik (izvoz za uređivanje i ponovni uvoz preko CijeneImportService). */
+/**
+ * Generiše Excel cjenovnik svih resursa (šifra, naziv, tip, JM, cijena, datum,
+ * izvor). Namjena: korisnik ga preuzme, izmijeni cijene u Excelu i vrati nazad
+ * kroz uvoz. Zato kolone "Šifra" i "Cijena" prate ono što import očekuje.
+ */
 @Injectable()
 export class CijeneExportService {
   async generisiCjenovnik(resursi: ResursDto[]): Promise<Buffer> {
@@ -11,6 +15,7 @@ export class CijeneExportService {
     workbook.creator = "Predračun građevinskih radova";
     workbook.created = new Date();
 
+    // Zamrznut prvi red (zaglavlje) da ostane vidljiv pri skrolanju.
     const sheet = workbook.addWorksheet("Cjenovnik", { views: [{ state: "frozen", ySplit: 1 }] });
     sheet.columns = [
       { header: "Šifra", key: "sifra", width: 16 },
@@ -28,6 +33,7 @@ export class CijeneExportService {
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE8ECF5" } };
     });
 
+    // Jedan red po resursu. Cijena ostaje pravi broj (numFmt "0.00").
     for (const r of resursi) {
       const row = sheet.addRow({
         sifra: r.sifra,

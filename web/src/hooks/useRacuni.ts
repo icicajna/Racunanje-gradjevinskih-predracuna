@@ -1,3 +1,5 @@
+// Hookovi za račune jednog predračuna: lista, izdavanje (iz situacije) i izmjena
+// (npr. status plaćanja). Isti obrazac kao ostali hookovi (query + mutacije).
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, ApiError } from "@/api/client";

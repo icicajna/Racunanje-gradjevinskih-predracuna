@@ -1,5 +1,8 @@
 import { IsBoolean, IsNumberString, IsOptional, IsString, MaxLength, ValidateIf } from "class-validator";
 
+// Podaci za dodavanje stavke. Postoje dvije vrste stavki i @ValidateIf pravi
+// uslovnu validaciju: ako je NORMATIVNA, obavezna je samo normativSifra; ako je
+// RUČNA (rucnaStavka=true), obavezni su opis, jedinica, grupaRadova i jed. cijena.
 export class CreateStavkaDto {
   @IsOptional()
   @IsBoolean()

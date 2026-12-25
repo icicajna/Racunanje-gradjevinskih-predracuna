@@ -1,7 +1,9 @@
 import { Injectable } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   NormativDetaljiDto,
+  NormativiOpseg,
   NormativiSource,
   NormativSearchRezultatDto,
   ResursDto,
@@ -31,17 +33,28 @@ const REDOSLIJED_VRSTA = [
 export class LocalNormativiSource implements NormativiSource {
   constructor(private readonly prisma: PrismaService) {}
 
-  async searchNormativi(query: string): Promise<NormativSearchRezultatDto[]> {
+  // Pretraga: traži upit u šifri ILI nazivu (case-insensitive). Opcioni `opseg`
+  // dodatno suzi pretragu na granu hijerarhije (vrsta/poglavlje/grupa) - tako
+  // "pretraga unutar trenutne grane" koristi istu rutu, bez izmjena u bazi.
+  // take:50 ograničava rezultat (baza ima 20.000+ normativa).
+  async searchNormativi(
+    query: string,
+    opseg?: NormativiOpseg,
+  ): Promise<NormativSearchRezultatDto[]> {
     const q = query?.trim() ?? "";
+    const where: Prisma.NormativWhereInput = {};
+    if (q) {
+      where.OR = [
+        { sifra: { contains: q, mode: "insensitive" } },
+        { naziv: { contains: q, mode: "insensitive" } },
+      ];
+    }
+    if (opseg?.vrsta) where.grupaRadova = opseg.vrsta;
+    if (opseg?.poglavlje) where.poglavlje = opseg.poglavlje;
+    if (opseg?.grupe) where.grupe = opseg.grupe;
+
     const normativi = await this.prisma.normativ.findMany({
-      where: q
-        ? {
-            OR: [
-              { sifra: { contains: q, mode: "insensitive" } },
-              { naziv: { contains: q, mode: "insensitive" } },
-            ],
-          }
-        : undefined,
+      where: Object.keys(where).length > 0 ? where : undefined,
       orderBy: { sifra: "asc" },
       take: 50,
     });
@@ -52,10 +65,15 @@ export class LocalNormativiSource implements NormativiSource {
       naziv: n.naziv,
       jedinica: n.jedinica,
       grupaRadova: n.grupaRadova,
+      poglavlje: n.poglavlje,
+      grupe: n.grupe,
       demo: n.demo,
     }));
   }
 
+  // Nivo 1 drill-downa: grupiši sve normative po vrsti rada i prebroji ih
+  // (groupBy + _count je SQL GROUP BY). Rezultat poredaj logičnim redom iz
+  // REDOSLIJED_VRSTA; vrste kojih tu nema idu abecedno iza (-1 = "nije u listi").
   async listVrsteRada(): Promise<StabloCvorDto[]> {
     const grupe = await this.prisma.normativ.groupBy({
       by: ["grupaRadova"],
@@ -66,13 +84,14 @@ export class LocalNormativiSource implements NormativiSource {
       .sort((a, b) => {
         const ia = REDOSLIJED_VRSTA.indexOf(a.kljuc);
         const ib = REDOSLIJED_VRSTA.indexOf(b.kljuc);
-        if (ia === -1 && ib === -1) return a.kljuc.localeCompare(b.kljuc, "bs");
-        if (ia === -1) return 1;
-        if (ib === -1) return -1;
-        return ia - ib;
+        if (ia === -1 && ib === -1) return a.kljuc.localeCompare(b.kljuc, "bs"); // oba van liste -> abecedno
+        if (ia === -1) return 1; // a van liste -> iza b
+        if (ib === -1) return -1; // b van liste -> iza a
+        return ia - ib; // oba u listi -> po zadatom redoslijedu
       });
   }
 
+  // Nivo 2: poglavlja unutar izabrane vrste rada (abecedno, bosanska kolacija).
   async listPoglavlja(vrstaRada: string): Promise<StabloCvorDto[]> {
     const grupe = await this.prisma.normativ.groupBy({
       by: ["poglavlje"],
@@ -84,6 +103,7 @@ export class LocalNormativiSource implements NormativiSource {
       .sort((a, b) => a.kljuc.localeCompare(b.kljuc, "bs"));
   }
 
+  // Nivo 3: grupe unutar izabranog poglavlja (i vrste rada).
   async listGrupe(vrstaRada: string, poglavlje: string): Promise<StabloCvorDto[]> {
     const grupe = await this.prisma.normativ.groupBy({
       by: ["grupe"],
@@ -95,6 +115,7 @@ export class LocalNormativiSource implements NormativiSource {
       .sort((a, b) => a.kljuc.localeCompare(b.kljuc, "bs"));
   }
 
+  // Nivo 4: konkretne pozicije u izabranoj grupi (puni podaci, ne samo broj).
   async listOperacije(
     vrstaRada: string,
     poglavlje: string,
@@ -110,10 +131,15 @@ export class LocalNormativiSource implements NormativiSource {
       naziv: n.naziv,
       jedinica: n.jedinica,
       grupaRadova: n.grupaRadova,
+      poglavlje: n.poglavlje,
+      grupe: n.grupe,
       demo: n.demo,
     }));
   }
 
+  // Jedan normativ + sve njegove stavke + resurs svake stavke. include je
+  // Prisma "join" - u jednom upitu povučemo normativ, njegove stavkeNormativa
+  // i za svaku pripadni resurs (s cijenom), pa iz svega složimo DTO.
   async getNormativSaStavkama(sifra: string): Promise<NormativDetaljiDto | null> {
     const normativ = await this.prisma.normativ.findUnique({
       where: { sifra },
@@ -148,6 +174,8 @@ export class LocalNormativiSource implements NormativiSource {
     return resursi.map((r) => this.mapResurs(r));
   }
 
+  // Promjena cijene resursa: upiši novu cijenu i zabilježi trenutak izmjene.
+  // izvorCijene se upiše samo ako je proslijeđen (spread trik: ...(uslov && {polje})).
   async updateResursCijena(id: string, cijena: string, izvorCijene?: string): Promise<ResursDto> {
     const resurs = await this.prisma.resurs.update({
       where: { id },
@@ -160,6 +188,30 @@ export class LocalNormativiSource implements NormativiSource {
     return this.mapResurs(resurs);
   }
 
+  // Masovna izmjena cijena (uvoz cjenovnika) - sve u JEDNOJ transakciji, da baza
+  // nikad ne ostane s dijelom ažuriranih cijena ako nešto zakaže. cijenaAzurirana
+  // se postavi na isti trenutak za cijeli uvoz.
+  async updateResursCijene(
+    stavke: { id: string; cijena: string; izvorCijene?: string }[],
+  ): Promise<void> {
+    if (stavke.length === 0) return;
+    const sada = new Date();
+    await this.prisma.$transaction(
+      stavke.map((s) =>
+        this.prisma.resurs.update({
+          where: { id: s.id },
+          data: {
+            cijena: s.cijena,
+            cijenaAzurirana: sada,
+            ...(s.izvorCijene !== undefined && { izvorCijene: s.izvorCijene }),
+          },
+        }),
+      ),
+    );
+  }
+
+  // Pretvori zapis resursa iz baze u DTO za frontend: Decimal/Date se serijalizuju
+  // u string (cijena) i ISO datum (cijenaAzurirana) radi tačnosti i jednoznačnosti.
   private mapResurs(r: {
     id: string;
     tip: string;

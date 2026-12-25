@@ -1,10 +1,19 @@
-/** Formatira broj u bosanski format "1.234,56 KM" (ili bez KM sufiksa). */
+// Pomoćne funkcije za ispis brojeva i datuma na ekranu (frontend pandan
+// api/common/format.util.ts na serveru). Ništa ne mijenjaju u podacima - samo
+// pretvaraju vrijednosti u lijepe stringove za prikaz.
+
+/**
+ * Formatira broj u bosanski format "1.234,56 KM" (ili bez KM sufiksa).
+ * Tačka = separator hiljada, zarez = decimalni. Ako vrijednost nije broj,
+ * vraća "0,00" da se u interfejsu nikad ne pojavi "NaN".
+ */
 export function formatKM(value: string | number, saSufiksom = true): string {
   const n = Number(value);
   if (Number.isNaN(n)) return saSufiksom ? "0,00 KM" : "0,00";
   const fiksno = n.toFixed(2);
   const negativan = fiksno.startsWith("-");
   const [cio, decimalni] = (negativan ? fiksno.slice(1) : fiksno).split(".");
+  // Regex ubacuje tačku na svaka 3 mjesta s desna (separator hiljada).
   const grupisano = cio.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   const rezultat = `${negativan ? "-" : ""}${grupisano},${decimalni}`;
   return saSufiksom ? `${rezultat} KM` : rezultat;
@@ -47,7 +56,11 @@ export function sentenceCase(s: string | null | undefined): string {
   return malim.charAt(0).toLocaleUpperCase("bs") + malim.slice(1);
 }
 
-/** Parsira bosanski unos broja ("1.234,56" ili "1234.56") u standardni decimalni string. */
+/**
+ * Suprotno od formatKM: uzima ono što korisnik ukuca (npr. "1.234,56" ili
+ * "1234.56") i pretvara u standardni oblik s tačkom ("1234.56") koji backend
+ * očekuje. Izbaci tačke (hiljade) i zarez zamijeni tačkom (decimala).
+ */
 export function parsirajBroj(input: string): string {
   const ociscen = input.trim().replace(/\./g, "").replace(",", ".");
   return ociscen;

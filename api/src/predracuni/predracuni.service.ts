@@ -9,7 +9,10 @@ import { UpdatePredracunDto } from "./dto/update-predracun.dto";
 import { CreateStavkaDto } from "./dto/create-stavka.dto";
 import { UpdateStavkaDto } from "./dto/update-stavka.dto";
 import { ReorderStavkeDto } from "./dto/reorder-stavke.dto";
+import { PredracunResponse } from "./predracun-response";
 
+// Početni koeficijent (režija+dobit) za novi predračun: 1.075 = +7,5% na
+// direktni trošak. Korisnik ga kasnije može promijeniti u zaglavlju.
 const DEFAULT_KOEFICIJENT = "1.075";
 
 /**
@@ -41,12 +44,18 @@ export function sastaviOpisPozicije(
   return dijelovi.join(" – ") || o(operacija) || "Pozicija";
 }
 
+/**
+ * Centralni servis za predračune i njihove stavke. Ovdje je sva logika:
+ * kreiranje i numeracija, dodavanje/izmjena/brisanje/preuređivanje stavki,
+ * zaključavanje izdatih predračuna i kaskadno preračunavanje kad se promijeni
+ * cijena resursa. Koristi ga i firmini i javni kontroler, te export i situacije.
+ */
 @Injectable()
 export class PredracuniService {
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly normativiService: NormativiService,
-    private readonly obracun: ObracunService,
+    private readonly prisma: PrismaService, // baza
+    private readonly normativiService: NormativiService, // dohvat pozicija iz šifarnika
+    private readonly obracun: ObracunService, // matematika cijena/PDV-a
   ) {}
 
   /**
@@ -57,6 +66,8 @@ export class PredracuniService {
   async create(dto: CreatePredracunDto, javni = false) {
     const godina = new Date().getFullYear();
     const prefiks = javni ? "IZR" : "PR";
+    // Sljedeći redni broj u godini = koliko ih već ima + 1 (brojano odvojeno za
+    // javne i firmine). Npr. treći firmin u 2026. -> "PR-2026-003".
     const brojaUGodini = await this.prisma.predracun.count({
       where: { broj: { startsWith: `${prefiks}-${godina}-` }, javni },
     });
@@ -86,6 +97,9 @@ export class PredracuniService {
     return predracun ? this.findOne(predracun.id) : null;
   }
 
+  // Puni predračun sa svim stavkama (poredanim po rb) i, za normativne stavke,
+  // podacima iz šifarnika (naziv/poglavlje/grupa) radi dvorednog prikaza u tabeli.
+  // toResponseDto onda sve to pretvori u oblik koji frontend koristi.
   async findOne(id: string) {
     const predracun = await this.prisma.predracun.findUnique({
       where: { id },
@@ -102,6 +116,9 @@ export class PredracuniService {
     return this.toResponseDto(predracun);
   }
 
+  // Izmjena zaglavlja predračuna (naziv objekta, investitor, datum, koeficijent,
+  // avans/garancija). Dozvoljeno samo dok nije izdat. Spread "...(uslov && {polje})"
+  // znači: upiši polje SAMO ako je stiglo u zahtjevu - ostala ostaju netaknuta.
   async update(id: string, dto: UpdatePredracunDto) {
     const predracun = await this.ensureExists(id);
     this.ensureEditable(predracun);
@@ -181,6 +198,9 @@ export class PredracuniService {
     // Pozicije iz normativa dohvati odmah i spriječi dvostruko dodavanje iste
     // pozicije (duplikat ima prioritet nad porukom o limitu). Ručne stavke nemaju
     // ovo ograničenje jer su slobodan unos.
+    // Ako je stavka iz normativa (nije ručna), dohvati je po šifri. Mala IIFE
+    // funkcija "(): never" služi samo da baci grešku ako šifra fali, a da izraz
+    // ?? i dalje bude validan TypeScript.
     const normativ = dto.rucnaStavka
       ? null
       : await this.normativiService.getBySifra(
@@ -212,12 +232,15 @@ export class PredracuniService {
     }
 
     const kolicina = dto.kolicina;
+    // Novi redni broj = najveći postojeći rb + 1 (stavka ide na kraj liste).
     const maxRb = await this.prisma.stavkaPredracuna.aggregate({
       where: { predracunId },
       _max: { rb: true },
     });
     const rb = (maxRb._max.rb ?? 0) + 1;
 
+    // Dvije vrste stavki: RUČNA (korisnik sam upisuje opis i cijenu) ili
+    // NORMATIVNA (cijena se izračuna iz utrošaka resursa × njihovih cijena).
     if (dto.rucnaStavka) {
       if (!dto.opis || !dto.jedinica || !dto.grupaRadova || !dto.jedinicnaCijena) {
         throw new BadRequestException(
@@ -275,6 +298,10 @@ export class PredracuniService {
     return this.findOne(predracunId);
   }
 
+  // Izmjena jedne stavke (količina i, samo za ručne, jedinična cijena).
+  // findFirst s { id, predracunId } ujedno provjerava da stavka pripada baš
+  // ovom predračunu (sigurnost). Kod normativnih se cijena ne dira ručno -
+  // ona dolazi iz obračuna; mijenja se samo količina.
   async updateStavka(predracunId: string, stavkaId: string, dto: UpdateStavkaDto) {
     const predracun = await this.ensureExists(predracunId);
     this.ensureEditable(predracun);
@@ -290,6 +317,7 @@ export class PredracuniService {
       );
     }
 
+    // Uzmi nove vrijednosti ako su stigle, inače zadrži postojeće, pa preračunaj ukupno.
     const kolicina = dto.kolicina ?? stavka.kolicina.toString();
     const jedinicnaCijena = dto.jedinicnaCijena ?? stavka.jedinicnaCijena.toString();
     const ukupno = this.obracun.izracunajUkupnoStavke(kolicina, jedinicnaCijena);
@@ -302,6 +330,7 @@ export class PredracuniService {
     return this.findOne(predracunId);
   }
 
+  // Brisanje stavke (uz istu provjeru pripadnosti i mogućnosti izmjene).
   async removeStavka(predracunId: string, stavkaId: string) {
     const predracun = await this.ensureExists(predracunId);
     this.ensureEditable(predracun);
@@ -315,6 +344,10 @@ export class PredracuniService {
     return this.findOne(predracunId);
   }
 
+  // Preuređivanje redoslijeda stavki (povlačenjem gore/dolje u tabeli). Frontend
+  // pošalje novi rb za svaku stavku. Prvo provjerimo da svi id-evi zaista pripadaju
+  // ovom predračunu, pa sve izmjene izvršimo kao JEDNU transakciju ($transaction)
+  // - ili prođu sve ili nijedna, da redoslijed nikad ne ostane napola promijenjen.
   async reorderStavke(predracunId: string, dto: ReorderStavkeDto) {
     const predracun = await this.ensureExists(predracunId);
     this.ensureEditable(predracun);
@@ -334,23 +367,6 @@ export class PredracuniService {
     return this.findOne(predracunId);
   }
 
-  /** Vraća sirov predračun (sa Decimal poljima) - koristi ga npr. export modul. */
-  async getRawForExport(id: string) {
-    const predracun = await this.prisma.predracun.findUnique({
-      where: { id },
-      include: {
-        stavke: {
-          orderBy: { rb: "asc" },
-          include: { normativ: { select: { naziv: true, poglavlje: true, grupe: true } } },
-        },
-      },
-    });
-    if (!predracun) {
-      throw new NotFoundException(`Predračun nije pronađen.`);
-    }
-    return predracun;
-  }
-
   /**
    * Kaskadno preračunava jediničnu cijenu/raščlanu/ukupno za sve pozicije iz normativa
    * (ne ručne stavke) koje koriste neki od datih resursa, u svim predračunima koji su
@@ -364,6 +380,7 @@ export class PredracuniService {
       return { azuriranoStavki: 0, azuriranoPredracuna: 0 };
     }
 
+    // 1) Koji normativi uopšte koriste ove resurse? (distinct da se ne ponavljaju)
     const stavkeNormativa = await this.prisma.stavkaNormativa.findMany({
       where: { resursId: { in: resursIds } },
       select: { normativId: true },
@@ -374,6 +391,8 @@ export class PredracuniService {
       return { azuriranoStavki: 0, azuriranoPredracuna: 0 };
     }
 
+    // 2) Nađi sve stavke predračuna koje koriste te normative, a NISU ručne i
+    //    pripadaju predračunu "u izradi" (izdati su zaključani).
     const stavke = await this.prisma.stavkaPredracuna.findMany({
       where: {
         normativId: { in: normativIds },
@@ -389,6 +408,8 @@ export class PredracuniService {
       return { azuriranoStavki: 0, azuriranoPredracuna: 0 };
     }
 
+    // 3) Za svaku takvu stavku iznova izračunaj cijenu po trenutnim cijenama
+    //    resursa (ne izvršavamo odmah - pravimo listu update operacija).
     const azuriranjaStavki = stavke.map((s) => {
       const analiza = this.obracun.izracunajAnalizuCijene(
         s.normativ!.stavkeNormativa.map((sn) => ({
@@ -411,11 +432,14 @@ export class PredracuniService {
       });
     });
 
+    // 4) "Pipni" svaki pogođeni predračun praznim update-om samo da mu se osvježi
+    //    updatedAt (da izbije na vrh liste i da se zna da je preračunat).
     const pogodjeniPredracunIds = Array.from(new Set(stavke.map((s) => s.predracunId)));
     const azuriranjaPredracuna = pogodjeniPredracunIds.map((id) =>
       this.prisma.predracun.update({ where: { id }, data: {} }),
     );
 
+    // 5) Sve izmjene (stavke + predračuni) u jednoj transakciji - sve ili ništa.
     await this.prisma.$transaction([...azuriranjaStavki, ...azuriranjaPredracuna]);
 
     return { azuriranoStavki: stavke.length, azuriranoPredracuna: pogodjeniPredracunIds.length };
@@ -430,6 +454,7 @@ export class PredracuniService {
     return predracun;
   }
 
+  // Čuvar: baca grešku ako je predračun izdat (zaključan). Zove se prije svake izmjene.
   private ensureEditable(predracun: Predracun) {
     if (predracun.status === "IZDAT") {
       throw new BadRequestException(
@@ -454,13 +479,17 @@ export class PredracuniService {
     }
   }
 
+  // Pretvara zapis iz baze (s Decimal/Date poljima) u oblik koji frontend koristi:
+  // - Decimal -> string (tačnost), analiza cijene za normativne stavke,
+  // - stavke grupisane po "grupaRadova" uz međuzbir svake grupe,
+  // - ukupni iznosi (bez PDV-a, PDV, sa PDV-om).
   private toResponseDto(
     predracun: Predracun & {
       stavke: (StavkaPredracuna & {
         normativ?: { naziv: string; poglavlje: string | null; grupe: string | null } | null;
       })[];
     },
-  ) {
+  ): PredracunResponse {
     const stavkeDto = predracun.stavke.map((s) => ({
       id: s.id,
       rb: s.rb,
@@ -495,6 +524,8 @@ export class PredracuniService {
           },
     }));
 
+    // Grupiši stavke po grupi radova (Map: naziv grupe -> njene stavke), pa za
+    // svaku grupu izračunaj međuzbir. Ovako frontend/PDF prikazuju radove po grupama.
     const grupeMap = new Map<string, typeof stavkeDto>();
     for (const s of stavkeDto) {
       const lista = grupeMap.get(s.grupaRadova) ?? [];

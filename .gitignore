@@ -2,6 +2,7 @@ node_modules/
 dist/
 build/
 coverage/
+*.tsbuildinfo
 .env
 .env.local
 *.log
@@ -15,3 +16,8 @@ Normativi.Normativi.json
 *.mdb
 *.accdb
 mdb-export/
+.neon
+neon-url.txt
+
+# Interna dokumentacija - ostaje lokalno
+docs/

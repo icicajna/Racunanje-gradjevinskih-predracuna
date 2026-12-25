@@ -1,3 +1,6 @@
+// Automatski testovi (Jest) za CijeneImportService: da normalizacija cijene
+// (razni zapisi brojeva) i validacija uvezenih redova rade ispravno. Čista
+// logika se testira bez pravih fajlova/baze. Pokretanje: "npm test".
 import ExcelJS from "exceljs";
 import { CijeneImportService } from "./cijene-import.service";
 

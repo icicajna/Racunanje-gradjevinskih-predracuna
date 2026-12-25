@@ -1,3 +1,8 @@
+// LandingPage — javna početna/marketinška stranica (ruta "/").
+// Objašnjava šta alat radi i vodi posjetioca u jedan od dva toka:
+//  - "Napravite predračun" (/izracunaj) — besplatan javni alat bez prijave,
+//  - "Prijava za zaposlenike" (/prijava) — ulaz za firme.
+// Sadržaj je statičan: nizovi KORACI i MOGUCNOSTI se renderuju u sekcijama ispod.
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
@@ -14,6 +19,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { HeroIlustracija } from "@/components/HeroIlustracija";
 
+// Tri koraka "Kako radi" — prikazani kao numerisane kartice u sekciji ispod.
 const KORACI = [
   {
     icon: Search,
@@ -35,6 +41,7 @@ const KORACI = [
   },
 ];
 
+// Ključne mogućnosti alata ("Šta dobijate") — kartice u sekciji ispod.
 const MOGUCNOSTI = [
   {
     icon: Layers,

@@ -1,3 +1,7 @@
+// Automatski testovi (Jest) za ObracunService. Provjeravaju da matematika cijena
+// (analiza po tipu resursa, koeficijent, PDV, zaokruživanje) daje tačne rezultate.
+// Pokreću se sa "npm test". describe = grupa testova, it = jedan test slučaj,
+// expect(...).toBe(...) = tvrdnja šta rezultat mora biti.
 import { ObracunService } from "./obracun.service";
 
 describe("ObracunService", () => {
@@ -157,6 +161,127 @@ describe("ObracunService", () => {
 
     it("dozvoljava negativan rezultat", () => {
       expect(service.oduzmiIznose("100.00", "250.00")).toBe("-150.00");
+    });
+  });
+
+  describe("izracunajSituaciju", () => {
+    it("računa kumulativu i iznose po stavci (bez avansa/garancije)", () => {
+      const r = service.izracunajSituaciju({
+        stavke: [
+          { stavkaPredracunaId: "a", izvedenoOvajPut: "10", jedinicnaCijena: "100.00", prethodnoKumulativno: "5" },
+          { stavkaPredracunaId: "b", izvedenoOvajPut: "2", jedinicnaCijena: "50.00", prethodnoKumulativno: "0" },
+        ],
+        kumulativnoNeukljucenih: "0",
+        predracunUkupnoBezPdv: "10000.00",
+        predracunUkupnoSaPdv: "11700.00",
+        avansVecOdbijen: "0",
+      });
+
+      // a: ovaj put 10*100=1000; kumulativno (5+10)=15*100=1500. b: 2*50=100; kum 100.
+      expect(r.stavke[0].iznosOvajPut).toBe("1000.00");
+      expect(r.stavke[0].kumulativnoIzvedeno).toBe("15");
+      expect(r.stavke[0].iznosKumulativno).toBe("1500.00");
+      expect(r.stavke[1].iznosOvajPut).toBe("100.00");
+      // Ukupno ovaj put = 1100; PDV 17% = 187; sa PDV = 1287.
+      expect(r.ukupnoBezPdv).toBe("1100.00");
+      expect(r.pdv).toBe("187.00");
+      expect(r.ukupnoSaPdv).toBe("1287.00");
+      // Bez avansa i garancije -> za isplatu = ukupno sa PDV.
+      expect(r.avansOdbijenOvajPut).toBe("0.00");
+      expect(r.garancijaZadrzanaOvajPut).toBe("0.00");
+      expect(r.zaIsplatu).toBe("1287.00");
+    });
+
+    it("odbija avans srazmjerno omjeru izvršenja i zadržava garanciju", () => {
+      // Predračun: 10.000 bez PDV, 11.700 sa PDV. Avans 30%, garancija 5%.
+      // Ovaj put izvedeno sve: 10.000 (=100% izvršenja).
+      const r = service.izracunajSituaciju({
+        stavke: [
+          { stavkaPredracunaId: "a", izvedenoOvajPut: "100", jedinicnaCijena: "100.00", prethodnoKumulativno: "0" },
+        ],
+        kumulativnoNeukljucenih: "0",
+        predracunUkupnoBezPdv: "10000.00",
+        predracunUkupnoSaPdv: "11700.00",
+        avansProcenat: "30",
+        garancijaProcenat: "5",
+        avansVecOdbijen: "0",
+      });
+
+      // Avans ukupno = 30% od 11.700 = 3510; omjer 10000/10000 = 1 -> odbija se 3510.
+      expect(r.avansOdbijenOvajPut).toBe("3510.00");
+      // Garancija = 5% od osnovice ovaj put (10.000) = 500.
+      expect(r.garancijaZadrzanaOvajPut).toBe("500.00");
+      // Za isplatu = 11.700 - 3510 - 500 = 7690.
+      expect(r.ukupnoSaPdv).toBe("11700.00");
+      expect(r.zaIsplatu).toBe("7690.00");
+    });
+
+    it("odbija samo DELTU avansa u odnosu na već odbijeno ranije", () => {
+      // 50% izvršenja ovaj put, a ranije je već odbijeno 1000 avansa.
+      const r = service.izracunajSituaciju({
+        stavke: [
+          { stavkaPredracunaId: "a", izvedenoOvajPut: "50", jedinicnaCijena: "100.00", prethodnoKumulativno: "0" },
+        ],
+        kumulativnoNeukljucenih: "0",
+        predracunUkupnoBezPdv: "10000.00",
+        predracunUkupnoSaPdv: "11700.00",
+        avansProcenat: "30",
+        avansVecOdbijen: "1000.00",
+      });
+
+      // Avans ukupno 3510; omjer 5000/10000 = 0.5 -> kumulativno sada 1755;
+      // delta = 1755 - 1000 = 755.
+      expect(r.avansOdbijenOvajPut).toBe("755.00");
+    });
+
+    it("uključuje kumulativu neuključenih stavki u omjer izvršenja", () => {
+      // Ova situacija pokriva stavku vrijednu 2000 kumulativno, a ranije izvedeni
+      // (neuključeni) radovi vrijede još 3000 -> ukupno 5000 = 50% od 10.000.
+      const r = service.izracunajSituaciju({
+        stavke: [
+          { stavkaPredracunaId: "a", izvedenoOvajPut: "20", jedinicnaCijena: "100.00", prethodnoKumulativno: "0" },
+        ],
+        kumulativnoNeukljucenih: "3000.00",
+        predracunUkupnoBezPdv: "10000.00",
+        predracunUkupnoSaPdv: "11700.00",
+        avansProcenat: "30",
+        avansVecOdbijen: "0",
+      });
+
+      // omjer 5000/10000 = 0.5 -> avans 3510 * 0.5 = 1755.
+      expect(r.avansOdbijenOvajPut).toBe("1755.00");
+    });
+
+    it("ne pravi avans/garanciju kada procenti nisu zadati (null)", () => {
+      const r = service.izracunajSituaciju({
+        stavke: [
+          { stavkaPredracunaId: "a", izvedenoOvajPut: "1", jedinicnaCijena: "100.00", prethodnoKumulativno: "0" },
+        ],
+        kumulativnoNeukljucenih: "0",
+        predracunUkupnoBezPdv: "10000.00",
+        predracunUkupnoSaPdv: "11700.00",
+        avansProcenat: null,
+        garancijaProcenat: null,
+        avansVecOdbijen: "0",
+      });
+      expect(r.avansOdbijenOvajPut).toBe("0.00");
+      expect(r.garancijaZadrzanaOvajPut).toBe("0.00");
+    });
+
+    it("ne dijeli nulom kada je osnovica predračuna 0 (rub slučaj)", () => {
+      const r = service.izracunajSituaciju({
+        stavke: [
+          { stavkaPredracunaId: "a", izvedenoOvajPut: "1", jedinicnaCijena: "0.00", prethodnoKumulativno: "0" },
+        ],
+        kumulativnoNeukljucenih: "0",
+        predracunUkupnoBezPdv: "0.00",
+        predracunUkupnoSaPdv: "0.00",
+        avansProcenat: "30",
+        avansVecOdbijen: "0",
+      });
+      // Omjer = 0 (zaštita), avans ukupno = 0 -> odbijeno 0, bez bacanja greške.
+      expect(r.avansOdbijenOvajPut).toBe("0.00");
+      expect(r.zaIsplatu).toBe("0.00");
     });
   });
 });

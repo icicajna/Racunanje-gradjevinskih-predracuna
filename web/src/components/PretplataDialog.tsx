@@ -11,8 +11,8 @@ import {
 import { Button } from "@/components/ui/button";
 
 interface PretplataDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  open: boolean; // da li je prozor otvoren
+  onOpenChange: (open: boolean) => void; // poziva se pri zatvaranju/otvaranju
   /** Broj pozicija dozvoljen u besplatnoj verziji (za tekst poruke). */
   limit: number;
 }

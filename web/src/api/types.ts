@@ -1,3 +1,8 @@
+// TypeScript tipovi podataka koje frontend prima od backenda. Oni "preslikavaju"
+// oblik odgovora API-ja (DTO-e sa servera) pa urednik zna koja polja postoje i
+// kojeg su tipa. Novčane vrijednosti su stringovi (ne brojevi) jer backend čuva
+// tačne decimalne iznose kao string - formatiranje radi lib/format.ts.
+
 export type TipResursa = "MATERIJAL" | "RAD" | "MASINA";
 
 export interface NormativSearchRezultat {
@@ -6,7 +11,17 @@ export interface NormativSearchRezultat {
   naziv: string;
   jedinica: string;
   grupaRadova: string;
+  // Niži nivoi hijerarhije - za prikaz pune putanje (Vrsta › Poglavlje › Grupa).
+  poglavlje: string | null;
+  grupe: string | null;
   demo: boolean;
+}
+
+/** Opseg (grana hijerarhije) za pretragu normativa. Prazno = cijeli šifarnik. */
+export interface NormativiOpseg {
+  vrsta?: string;
+  poglavlje?: string;
+  grupe?: string;
 }
 
 /** Čvor u hijerarhijskom pregledu normativa (drill-down). */
@@ -81,6 +96,9 @@ export interface TotalsDto {
 
 export type StatusPredracuna = "NACRT" | "IZDAT";
 
+// Puni predračun: zaglavlje + stavke (ravna lista), iste stavke grupisane po
+// grupi radova (grupe) i ukupni iznosi (totals). Frontend koristi "grupe" za
+// prikaz po sekcijama, a "stavke" npr. za preuređivanje.
 export interface PredracunDto {
   id: string;
   broj: string;
@@ -98,6 +116,8 @@ export interface PredracunDto {
   totals: TotalsDto;
 }
 
+// Izvedena faza projekta (računa je backend iz statusa + situacija), za prikaz
+// u listi projekata: u izradi -> izdato -> u realizaciji -> završeno.
 export type FazaRealizacije = "U_IZRADI" | "IZDATO" | "U_REALIZACIJI" | "ZAVRSENO";
 
 export interface PredracunListItemDto {
@@ -227,13 +247,22 @@ export interface UpdateRacunInput {
 export interface DnevnikUnosDto {
   id: string;
   predracunId: string;
+  listBroj: number | null;
   datum: string;
   vremenskiUslovi: string | null;
+  // Temperature backend čuva kao Decimal, pa stižu kao string (npr. "18.5") ili null.
+  temperaturaZraka: string | null;
+  vodostaj: string | null;
+  temperaturaGradiva: string | null;
   brojRadnika: number | null;
+  radnaSnaga: string | null;
   mehanizacija: string | null;
   opisRadova: string;
   materijalIsporucen: string | null;
+  upisNadzora: string | null;
   napomena: string | null;
+  potpisVoditelj: string | null;
+  potpisNadzor: string | null;
   autor: string;
   createdAt: string;
 }
@@ -241,9 +270,67 @@ export interface DnevnikUnosDto {
 export interface CreateDnevnikUnosInput {
   datum?: string;
   vremenskiUslovi?: string;
+  temperaturaZraka?: number;
+  vodostaj?: string;
+  temperaturaGradiva?: number;
   brojRadnika?: number;
+  radnaSnaga?: string;
   mehanizacija?: string;
   opisRadova: string;
   materijalIsporucen?: string;
+  upisNadzora?: string;
   napomena?: string;
+  potpisVoditelj?: string;
+  potpisNadzor?: string;
+}
+
+/** Jedan nadzorni inženjer u listi stručnog nadzora (zaglavlje dnevnika). */
+export interface NadzorniInzenjer {
+  ime?: string;
+  akt?: string;
+}
+
+/** Zaglavlje (naslovne stranice) građevinskog dnevnika - podaci o gradilištu. */
+export interface DnevnikZaglavljeDto {
+  id: string;
+  predracunId: string;
+  izvodjacNaziv: string | null;
+  izvodjacAdresa: string | null;
+  izvodjacOIB: string | null;
+  investitorAdresa: string | null;
+  gradjevinaOpis: string | null;
+  dozvolaKlasa: string | null;
+  dozvolaUrbroj: string | null;
+  dozvolaDatum: string | null;
+  odgovornaOsobaIme: string | null;
+  odgovornaOsobaAkt: string | null;
+  nadzorniInzenjeri: NadzorniInzenjer[] | null;
+  glavniNadzorniIme: string | null;
+  glavniNadzorniAkt: string | null;
+  nadzorFirmaNaziv: string | null;
+  nadzorFirmaOIB: string | null;
+  prijavaPocetka: string | null;
+  pocetakRadova: string | null;
+  zavrsetakRadova: string | null;
+}
+
+export interface UpsertDnevnikZaglavljeInput {
+  izvodjacNaziv?: string;
+  izvodjacAdresa?: string;
+  izvodjacOIB?: string;
+  investitorAdresa?: string;
+  gradjevinaOpis?: string;
+  dozvolaKlasa?: string;
+  dozvolaUrbroj?: string;
+  dozvolaDatum?: string;
+  odgovornaOsobaIme?: string;
+  odgovornaOsobaAkt?: string;
+  nadzorniInzenjeri?: NadzorniInzenjer[];
+  glavniNadzorniIme?: string;
+  glavniNadzorniAkt?: string;
+  nadzorFirmaNaziv?: string;
+  nadzorFirmaOIB?: string;
+  prijavaPocetka?: string;
+  pocetakRadova?: string;
+  zavrsetakRadova?: string;
 }

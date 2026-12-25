@@ -9,11 +9,14 @@ import { CreateZaposlenikDto } from "./dto/create-zaposlenik.dto";
 export class ZaposleniciController {
   constructor(private readonly authService: AuthService) {}
 
+  // GET /zaposlenici - lista svih zaposlenika firme.
   @Get()
   findAll() {
     return this.authService.listaZaposlenika();
   }
 
+  // POST /zaposlenici - dodaj kolegu (admin mu da početnu lozinku, koju on
+  // kasnije mijenja u Profilu). Logika je u AuthService.kreirajZaposlenika.
   @Post()
   create(@Body() dto: CreateZaposlenikDto) {
     return this.authService.kreirajZaposlenika(dto.email, dto.lozinka, dto.ime);

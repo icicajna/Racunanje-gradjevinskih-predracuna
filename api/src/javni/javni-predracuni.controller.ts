@@ -25,11 +25,14 @@ export class JavniPredracuniController {
     private readonly excelExportService: ExcelExportService,
   ) {}
 
+  // Drugi argument true = napravi JAVNI predračun (prefiks "IZR", posebna numeracija).
   @Post()
   create(@Body() dto: CreatePredracunDto) {
     return this.predracuniService.create(dto, true);
   }
 
+  // Obrazac u svakoj ruti: prvo dohvati predračun, pa ensureJavni (da nije firmin),
+  // tek onda radi posao. Tako javne rute nikad ne mogu dirati firmine podatke.
   @Get(":id")
   async findOne(@Param("id") id: string) {
     const predracun = await this.predracuniService.ensureExists(id);
@@ -44,6 +47,8 @@ export class JavniPredracuniController {
     return this.predracuniService.update(id, dto);
   }
 
+  // Ključna razlika od firmine rute: prosljeđujemo JAVNI_MAX_STAVKI, pa servis
+  // vraća 402 kad se pređe 20 pozicija (frontend tad prikaže poziv na pretplatu).
   @Post(":id/stavke")
   async addStavka(@Param("id") id: string, @Body() dto: CreateStavkaDto) {
     const predracun = await this.predracuniService.ensureExists(id);
@@ -76,15 +81,17 @@ export class JavniPredracuniController {
     return this.predracuniService.removeStavka(id, stavkaId);
   }
 
+  // Preuzimanje PDF-a: @Res() res znači da sami pišemo odgovor (binarni fajl),
+  // zato ručno postavljamo Content-Type i Content-Disposition (ime fajla za download).
   @Get(":id/export/pdf")
   async exportPdf(@Param("id") id: string, @Res() res: Response) {
     const predracun = await this.predracuniService.ensureExists(id);
     this.predracuniService.ensureJavni(predracun);
-    const raw = await this.predracuniService.getRawForExport(id);
-    const pdf = await this.pdfExportService.generisiPdf(raw);
+    const dto = await this.predracuniService.findOne(id);
+    const pdf = await this.pdfExportService.generisiPdf(dto);
     res.set({
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="${raw.broj}.pdf"`,
+      "Content-Disposition": `attachment; filename="${dto.broj}.pdf"`,
     });
     res.send(pdf);
   }
@@ -93,11 +100,11 @@ export class JavniPredracuniController {
   async exportExcel(@Param("id") id: string, @Res() res: Response) {
     const predracun = await this.predracuniService.ensureExists(id);
     this.predracuniService.ensureJavni(predracun);
-    const raw = await this.predracuniService.getRawForExport(id);
-    const excel = await this.excelExportService.generisiExcel(raw);
+    const dto = await this.predracuniService.findOne(id);
+    const excel = await this.excelExportService.generisiExcel(dto);
     res.set({
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": `attachment; filename="${raw.broj}.xlsx"`,
+      "Content-Disposition": `attachment; filename="${dto.broj}.xlsx"`,
     });
     res.send(excel);
   }

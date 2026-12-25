@@ -15,6 +15,11 @@ import { cn } from "@/lib/utils";
 import { formatKM, sentenceCase } from "@/lib/format";
 import type { PredracunDto, StavkaPredracunaDto } from "@/api/types";
 
+// Glavna tabela stavki predračuna: prikaz po grupama, uređivanje količine,
+// pomjeranje redoslijeda (strelice), brisanje (uz potvrdu) i odabir stavke
+// (klik na red) koji otvara analizu cijene u bočnom panelu.
+
+// Očisti fragment teksta: ukloni vodeću crticu/tačku i višak razmaka/zareza.
 function ocisti(s: string | null): string {
   return (s ?? "")
     .trim()
@@ -54,16 +59,21 @@ export function StavkeTable({
   onReorder,
   readOnly,
 }: StavkeTableProps) {
+  // Lokalno stanje: vrijednosti polja količine dok korisnik kuca (prije slanja),
+  // koja je stavka u dijalogu za brisanje, i reference na input polja (za fokus).
   const [lokalneKolicine, setLokalneKolicine] = useState<Record<string, string>>({});
   const [zaBrisanje, setZaBrisanje] = useState<StavkaPredracunaDto | null>(null);
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const flatRedoslijed = predracun.stavke;
 
+  // Šta prikazati u polju: ono što korisnik upravo kuca (ako postoji) ili vrijednost iz baze.
   function vrijednostZaInput(s: StavkaPredracunaDto) {
     return lokalneKolicine[s.id] ?? s.kolicina;
   }
 
+  // "Potvrdi" izmjenu količine: pošalji na server samo ako se stvarno promijenila,
+  // pa obriši lokalnu privremenu vrijednost (dalje se prikazuje ona iz baze).
   function commit(s: StavkaPredracunaDto) {
     const vrijednost = lokalneKolicine[s.id];
     if (vrijednost !== undefined && vrijednost !== "" && vrijednost !== s.kolicina) {
@@ -76,6 +86,8 @@ export function StavkeTable({
     });
   }
 
+  // Tastatura u polju količine: Enter/Tab potvrde i skoče na sljedeće polje
+  // (brz unos niz tabelu), a Escape poništi izmjenu i izađe iz polja.
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>, s: StavkaPredracunaDto) {
     if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) {
       e.preventDefault();
@@ -83,6 +95,7 @@ export function StavkeTable({
       const idx = flatRedoslijed.findIndex((x) => x.id === s.id);
       const sljedeca = flatRedoslijed[idx + 1];
       if (sljedeca) {
+        // requestAnimationFrame: sačekaj da se DOM osvježi pa fokusiraj sljedeći input.
         requestAnimationFrame(() => inputRefs.current[sljedeca.id]?.focus());
       } else {
         (e.target as HTMLInputElement).blur();
@@ -97,16 +110,19 @@ export function StavkeTable({
     }
   }
 
+  // Pomjeranje stavke gore/dolje unutar njene grupe: zamijeni redne brojeve (rb)
+  // sa susjednom stavkom u datom smjeru (-1 gore, +1 dolje) i pošalji na server.
   function pomjeri(grupaStavke: StavkaPredracunaDto[], s: StavkaPredracunaDto, smjer: -1 | 1) {
     const idx = grupaStavke.findIndex((x) => x.id === s.id);
     const susjed = grupaStavke[idx + smjer];
-    if (!susjed) return;
+    if (!susjed) return; // nema susjeda (vrh/dno) - ništa
     onReorder([
       { id: s.id, rb: susjed.rb },
       { id: susjed.id, rb: s.rb },
     ]);
   }
 
+  // Prazan predračun: umjesto prazne tabele prikaži uputu šta dalje.
   if (predracun.grupe.length === 0) {
     return (
       <div className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground">
@@ -115,6 +131,8 @@ export function StavkeTable({
     );
   }
 
+  // TooltipProvider omogućava "hover" objašnjenja na dugmićima (strelice, kanta).
+  // delayDuration=200 -> tooltip se pojavi nakon 200ms zadržavanja mišem.
   return (
     <TooltipProvider delayDuration={200}>
     <div className="rounded-lg border bg-card">
@@ -132,6 +150,7 @@ export function StavkeTable({
           </TableRow>
         </TableHeader>
         <TableBody>
+          {/* Za svaku grupu radova: naslovni red grupe, pa njene stavke, pa red međuzbira. */}
           {predracun.grupe.map((grupa) => (
             <Fragment key={grupa.grupaRadova}>
               <TableRow className="bg-muted/60 hover:bg-muted/60">
@@ -139,6 +158,8 @@ export function StavkeTable({
                   {sentenceCase(grupa.grupaRadova)}
                 </TableCell>
               </TableRow>
+              {/* Red stavke: dva reda teksta u opisu (poglavlje + grupa›operacija), */}
+              {/* polje količine, cijene, i dugmad za akcije. Klik na red bira stavku. */}
               {grupa.stavke.map((s) => (
                 <TableRow
                   key={s.id}
@@ -191,6 +212,7 @@ export function StavkeTable({
                   <TableCell className="whitespace-nowrap text-right font-medium tabular-nums">
                     {formatKM(s.ukupno)}
                   </TableCell>
+                  {/* stopPropagation: klik na dugmad NE smije i da označi red (stavku). */}
                   <TableCell onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center justify-end gap-0.5">
                       <Tooltip>
@@ -256,6 +278,7 @@ export function StavkeTable({
         </TableBody>
       </Table>
 
+      {/* Dijalog potvrde brisanja - otvoren je dok "zaBrisanje" nije null. */}
       <Dialog open={!!zaBrisanje} onOpenChange={(v) => !v && setZaBrisanje(null)}>
         <DialogContent>
           <DialogHeader>

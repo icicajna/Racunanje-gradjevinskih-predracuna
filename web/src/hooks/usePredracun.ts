@@ -1,3 +1,6 @@
+// Hookovi za rad s jednim FIRMINIM predračunom: čitanje i sve izmjene stavki.
+// Pošto svaka izmjena s backenda vrati CIJELI ažurirani predračun, odmah ga
+// upišemo u keš (napuniKes) - interfejs se osvježi bez dodatnog poziva.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, ApiError } from "@/api/client";
@@ -8,6 +11,8 @@ function porukaGreske(e: unknown): string {
   return "Došlo je do neočekivane greške. Pokušajte ponovo.";
 }
 
+// Učitaj predračun po id-u. enabled:!!id znači da se poziv NE šalje dok id ne
+// postoji (npr. dok se tek bira projekat) - spriječava poziv s praznim id-em.
 export function usePredracunQuery(id: string | null) {
   return useQuery({
     queryKey: ["predracun", id],
@@ -16,13 +21,17 @@ export function usePredracunQuery(id: string | null) {
   });
 }
 
+// Skup svih izmjena nad predračunom. Svaka je useMutation: mutationFn zove API,
+// onSuccess osvježi keš (+ toast poruka), onError pokaže grešku kao toast.
 export function usePredracunMutations(id: string | null) {
   const qc = useQueryClient();
 
+  // Upiši svježi predračun u keš pod njegovim id-em (osvježava prikaz).
   const napuniKes = (data: PredracunDto) => {
     qc.setQueryData(["predracun", data.id], data);
   };
 
+  // Izmjena zaglavlja (naziv, investitor, datum, koeficijent).
   const updateHeader = useMutation({
     mutationFn: (data: Partial<{ nazivObjekta: string; investitor: string; datum: string; koeficijent: string }>) =>
       api.updatePredracun(id as string, data),
@@ -72,6 +81,7 @@ export function usePredracunMutations(id: string | null) {
     onError: (e) => toast.error(porukaGreske(e)),
   });
 
+  // Izdavanje (zaključavanje) i vraćanje u izradu (otključavanje) predračuna.
   const izdaj = useMutation({
     mutationFn: () => api.izdajPredracun(id as string),
     onSuccess: (data) => {

@@ -1,3 +1,9 @@
+// Dialog — modalni prozor (shadcn/ui nad Radix Dialog). Koristi se za forme i
+// potvrde (npr. novi unos, nova situacija, ručna stavka). Izvezeni dijelovi:
+//   Dialog (korijen/kontrola otvaranja), DialogTrigger (dugme koje otvara),
+//   DialogContent (sadržaj u sredini ekrana s overlay-em i X za zatvaranje),
+//   DialogHeader/Footer (raspored), DialogTitle/Description (naslov i opis),
+//   DialogClose (zatvaranje). Radix brine za fokus, Escape i pristupačnost.
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";

@@ -9,6 +9,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, ApiError } from "@/api/client";
 
+// Stranica "Zaposlenici": forma za dodavanje kolege (ime, email, lozinka) i
+// tabela postojećih. Nema javne registracije - admin ovdje kreira naloge, a
+// zaposleniku pošalje pristupne podatke (on lozinku kasnije mijenja u Profilu).
+
 interface ZaposleniciViewProps {
   onNazad: () => void;
 }

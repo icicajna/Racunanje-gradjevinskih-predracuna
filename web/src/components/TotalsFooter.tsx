@@ -10,7 +10,11 @@ interface TotalsFooterProps {
   javni?: boolean;
 }
 
+// Fiksna traka na dnu ekrana: dugmad za izvoz (PDF/Excel) i ukupni iznosi
+// (bez PDV-a, PDV, sa PDV-om). Bira firmine ili javne izvozne adrese prema "javni".
 export function TotalsFooter({ predracunId, totals, javni = false }: TotalsFooterProps) {
+  // Adrese za download su obične linkove (otvaraju se u novom tabu), pa kolačić
+  // prijave ide uz zahtjev - zato izvoz ne ide kroz našu request() funkciju.
   const exportPdfUrl = javni ? api.javni.exportPdfUrl(predracunId) : api.exportPdfUrl(predracunId);
   const exportExcelUrl = javni ? api.javni.exportExcelUrl(predracunId) : api.exportExcelUrl(predracunId);
 

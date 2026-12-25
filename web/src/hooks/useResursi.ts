@@ -1,3 +1,6 @@
+// Hookovi za resurse (cjenovnik): čitanje liste, izmjena pojedinačne cijene i
+// uvoz cjenovnika iz fajla. Pošto promjena cijene preračuna i predračune,
+// poruke korisniku jasno kažu koliko je stavki/predračuna dirnuto.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, ApiError } from "@/api/client";
@@ -8,6 +11,7 @@ function porukaGreske(e: unknown): string {
   return "Došlo je do neočekivane greške. Pokušajte ponovo.";
 }
 
+// Sastavlja poruku o preračunavanju uz pravilan oblik riječi (jednina/množina).
 function porukaPreracunavanja(r: { azuriranoStavki: number; azuriranoPredracuna: number }): string {
   if (r.azuriranoStavki === 0) return "Cijena je ažurirana.";
   return `Cijena je ažurirana. Preračunato ${r.azuriranoStavki} ${
@@ -22,6 +26,9 @@ export function useResursiQuery() {
   });
 }
 
+// Nakon promjene cijene označi keširane podatke "zastarjelim" da se ponovo
+// dohvate: listu resursa i SVE predračune (predicate hvata sve ključeve koji
+// počinju sa "predracun"), jer su im se iznosi mogli promijeniti.
 function invalidirajNakonCijene(qc: ReturnType<typeof useQueryClient>) {
   qc.invalidateQueries({ queryKey: ["resursi"] });
   qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "predracun" });

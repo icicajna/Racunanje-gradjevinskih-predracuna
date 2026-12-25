@@ -25,6 +25,8 @@ export interface ValidacijaRezultat {
   greske: GreskaReda[];
 }
 
+// Dozvoljeni nazivi kolona u uvezenom fajlu (mala slova). Korisnik ne mora imati
+// tačno "šifra" - prepoznajemo i "sifra" bez kvačice itd. Tako je uvoz tolerantan.
 const ALIJASI_KOLONA: Record<string, string[]> = {
   sifra: ["šifra", "sifra"],
   cijena: ["cijena"],
@@ -38,6 +40,7 @@ const ALIJASI_KOLONA: Record<string, string[]> = {
  */
 @Injectable()
 export class CijeneImportService {
+  // Učitaj .xlsx iz bafera i izvuci redove iz prvog radnog lista.
   async parsirajXlsx(buffer: Buffer): Promise<RedCjenovnika[]> {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(buffer as unknown as ExcelJS.Buffer);
@@ -46,6 +49,8 @@ export class CijeneImportService {
     return this.izvuciRedoveIzRadnogLista(sheet);
   }
 
+  // Nađi red zaglavlja (u prvih 10 redova - fajl može imati naslov iznad tabele),
+  // zapamti koja je kolona šifra/cijena/izvor, pa od sljedećeg reda čitaj podatke.
   izvuciRedoveIzRadnogLista(sheet: ExcelJS.Worksheet): RedCjenovnika[] {
     let headerRowIdx = -1;
     let kolone: Record<string, number> = {};
@@ -59,7 +64,7 @@ export class CijeneImportService {
         break;
       }
     }
-    if (headerRowIdx === -1) return [];
+    if (headerRowIdx === -1) return []; // nema prepoznatljivog zaglavlja -> prazno
 
     const redovi: RedCjenovnika[] = [];
     for (let i = headerRowIdx + 1; i <= sheet.rowCount; i++) {
@@ -73,6 +78,8 @@ export class CijeneImportService {
     return redovi;
   }
 
+  // Parsiraj CSV tekst. Podržava i ";" i "," kao razdjelnik (Excel u našim
+  // regijama često sprema CSV sa ";"). Prvi red je zaglavlje s nazivima kolona.
   parsirajCsv(tekst: string): RedCjenovnika[] {
     const linije = tekst.split(/\r?\n/).filter((l) => l.trim().length > 0);
     if (linije.length === 0) return [];
@@ -108,12 +115,13 @@ export class CijeneImportService {
     const greske: GreskaReda[] = [];
 
     redovi.forEach((red, idx) => {
-      const brojReda = idx + 2; // +1 za header red, +1 za 1-baziranje
+      const brojReda = idx + 2; // +1 za header red, +1 za 1-baziranje -> broj reda kao u Excelu
       const sifra = red.sifra?.trim();
       if (!sifra) {
         greske.push({ red: brojReda, poruka: "Nedostaje šifra resursa." });
         return;
       }
+      // Šifra mora postojati među našim resursima; inače je "nepoznata" (ne greška).
       const resursId = poznatiResursiPoSifri.get(sifra);
       if (!resursId) {
         nepoznateSifreSet.add(sifra);
@@ -136,25 +144,29 @@ export class CijeneImportService {
     const ociscena = sirova.trim();
     if (!ociscena) return null;
 
+    // Prepoznaj zapis broja i svedi ga na standardni oblik s tačkom (JS format):
     let kandidat: string;
     if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(ociscena)) {
-      // bosanski format sa hiljadama: "1.234,56" ili "1.234"
+      // bosanski format sa hiljadama: "1.234,56" ili "1.234" -> izbaci tačke, zarez u tačku
       kandidat = ociscena.replace(/\./g, "").replace(",", ".");
     } else if (/^-?\d+,\d+$/.test(ociscena)) {
-      // bosanski decimalni zapis bez hiljada: "150,50"
+      // bosanski decimalni zapis bez hiljada: "150,50" -> "150.50"
       kandidat = ociscena.replace(",", ".");
     } else if (/^-?\d+(\.\d+)?$/.test(ociscena)) {
-      // standardni zapis: "150" ili "150.50"
+      // standardni zapis: "150" ili "150.50" -> ostaje isti
       kandidat = ociscena;
     } else {
-      return null;
+      return null; // ne liči ni na jedan poznat oblik broja
     }
 
+    // Cijena mora biti konačan pozitivan broj; vraćamo je uredno na 2 decimale.
     const broj = Number(kandidat);
     if (!Number.isFinite(broj) || broj <= 0) return null;
     return broj.toFixed(2);
   }
 
+  // Prođi kroz ćelije jednog reda i mapiraj prepoznate nazive kolona na njihove
+  // brojeve kolone (npr. {sifra: 1, cijena: 3}).
   private pronadjiKolone(row: ExcelJS.Row): Record<string, number> {
     const kolone: Record<string, number> = {};
     row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
@@ -169,6 +181,8 @@ export class CijeneImportService {
     return kolone;
   }
 
+  // Pretvori vrijednost ćelije u čist string. Excel ćelija zna biti objekat
+  // (npr. formula/bogati tekst s poljem "text") - tad uzmemo .text; inače String(v).
   private celijaUString(cell: ExcelJS.Cell | undefined): string | undefined {
     if (!cell || cell.value === null || cell.value === undefined) return undefined;
     const v = cell.value;

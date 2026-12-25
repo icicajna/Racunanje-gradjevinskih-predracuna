@@ -1,3 +1,6 @@
+// Verzija usePredracun hookova za JAVNI alat (pojedinci, bez prijave). Gotovo
+// isto, uz dvije razlike: zove api.javni.* rute i, kad se dostigne limit od 20
+// pozicija (HTTP 402), umjesto obične greške pozove paywall (onLimit).
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, ApiError } from "@/api/client";

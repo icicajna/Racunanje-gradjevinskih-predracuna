@@ -29,6 +29,10 @@ const NAZIV_TIPA: Record<ResursDto["tip"], string> = {
   MASINA: "Mašina",
 };
 
+// Dijalog "Cijene resursa": tabela svih resursa s cijenama. Omogućava izmjenu
+// cijene u mjestu (osim u readOnly/javnom modu), preuzimanje cjenovnika u Excel
+// i uvoz izmijenjenog cjenovnika iz fajla. Žuto ističe zastarjele cijene.
+
 interface CijenePanelProps {
   /** Javni (bez prijave) prikaz - samo čitanje, bez izmjene/uvoza cijena. */
   readOnly?: boolean;
@@ -38,9 +42,11 @@ export function CijenePanel({ readOnly = false }: CijenePanelProps) {
   const [open, setOpen] = useState(false);
   const { data: resursi, isLoading } = useResursiQuery();
   const { updateCijena, uvozCijena } = useResursiMutations();
+  // Privremene vrijednosti cijena dok korisnik kuca (prije slanja na server).
   const [lokalneCijene, setLokalneCijene] = useState<Record<string, string>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Potvrdi izmjenu cijene jednog resursa: pošalji samo ako se promijenila.
   function commit(r: ResursDto) {
     const vrijednost = lokalneCijene[r.id];
     if (vrijednost !== undefined && vrijednost !== "" && vrijednost !== r.cijena) {
@@ -53,6 +59,8 @@ export function CijenePanel({ readOnly = false }: CijenePanelProps) {
     });
   }
 
+  // Uvoz: uzmi izabrani fajl i pošalji ga; resetuj input da se isti fajl može
+  // izabrati ponovo ako zatreba.
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const fajl = e.target.files?.[0];
     if (fajl) uvozCijena.mutate(fajl);

@@ -1,3 +1,6 @@
+// Dekorativna SVG ilustracija (zgrada u izgradnji + kran + kartica predračuna)
+// za početnu stranicu. Čisti crtež - nema logike, samo oblici i boje.
+
 interface HeroIlustracijaProps {
   className?: string;
 }

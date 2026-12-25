@@ -12,18 +12,23 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 
+// Dijalog za dodavanje "ručne" stavke - pozicije koje nema u šifarniku. Korisnik
+// sam unese opis, grupu, jedinicu, količinu i cijenu. onDodaj prosljeđuje te
+// podatke (App ih pošalje backendu).
+
 interface RucnaStavkaDialogProps {
   onDodaj: (data: { opis: string; jedinica: string; grupaRadova: string; kolicina: string; jedinicnaCijena: string }) => void;
   ucitavanje?: boolean;
-  readOnly?: boolean;
+  readOnly?: boolean; // izdat predračun - dugme onemogućeno
 }
 
 const PRAZNA_FORMA = { opis: "", jedinica: "", grupaRadova: "", kolicina: "1", jedinicnaCijena: "" };
 
 export function RucnaStavkaDialog({ onDodaj, ucitavanje, readOnly }: RucnaStavkaDialogProps) {
-  const [open, setOpen] = useState(false);
-  const [forma, setForma] = useState(PRAZNA_FORMA);
+  const [open, setOpen] = useState(false); // je li dijalog otvoren
+  const [forma, setForma] = useState(PRAZNA_FORMA); // vrijednosti polja
 
+  // Slanje: proslijedi podatke, isprazni formu i zatvori dijalog.
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     onDodaj(forma);

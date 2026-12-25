@@ -1,3 +1,5 @@
+// Input — osnovno shadcn/ui tekstualno polje. Prosljeđuje sve standardne HTML
+// atribute (<input>) i dodaje jednoobrazan izgled (ivica, fokus prsten, disabled).
 import * as React from "react";
 import { cn } from "@/lib/utils";
 

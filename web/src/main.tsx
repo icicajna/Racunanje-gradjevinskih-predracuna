@@ -12,16 +12,27 @@ import { ClanakDetalj } from "./pages/ClanakDetalj";
 import { ZasticenaRuta } from "./components/ZasticenaRuta";
 import "./styles/index.css";
 
+// Ulazna tačka frontenda. Ovdje se cijela React aplikacija "zakači" na stranicu
+// i omota u providere koje svi dijelovi koriste: React Query (keš podataka s
+// servera), Router (adrese/stranice) i Toaster (iskačuće poruke).
+
+// React Query klijent: pamti odgovore API-ja i upravlja osvježavanjem.
+// retry:1 = jedan ponovni pokušaj na grešku; refetchOnWindowFocus:false =
+// ne osvježava automatski svaki put kad se korisnik vrati u tab.
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: { retry: 1, refetchOnWindowFocus: false },
   },
 });
 
+// Pronađi <div id="root"> u HTML-u i u njega iscrtaj aplikaciju.
 ReactDOM.createRoot(document.getElementById("root")!).render(
+  // StrictMode = React-ova dodatna provjera grešaka u razvoju (ne utiče na produkciju).
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
+        {/* Mapa adresa -> koja se stranica prikazuje. Javne stranice su gore; */}
+        {/* /aplikacija/* je privatni dio (ZasticenaRuta tjera na prijavu ako nisi prijavljen). */}
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/prijava" element={<LoginPage />} />
@@ -38,6 +49,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           />
         </Routes>
       </BrowserRouter>
+      {/* Globalni prikazivač "toast" poruka (uspjeh/greška) u gornjem desnom uglu. */}
       <Toaster richColors position="top-right" />
     </QueryClientProvider>
   </React.StrictMode>,
