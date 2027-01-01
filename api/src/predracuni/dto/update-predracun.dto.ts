@@ -15,6 +15,16 @@ export class UpdatePredracunDto {
   investitor?: string;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  investitorAdresa?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  investitorId?: string;
+
+  @IsOptional()
   @IsISO8601()
   datum?: string;
 

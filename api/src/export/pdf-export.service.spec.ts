@@ -47,6 +47,8 @@ function napraviDto(grupeUlaz: { grupaRadova: string; ukupna: string[] }[]): Pre
     broj: "PR-2026-001",
     nazivObjekta: "Test objekat",
     investitor: "Test investitor",
+    investitorAdresa: null,
+    investitorId: null,
     datum: new Date("2026-03-05T00:00:00Z"),
     koeficijent: "1.075",
     status: "NACRT",

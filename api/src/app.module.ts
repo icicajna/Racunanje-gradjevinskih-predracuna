@@ -18,6 +18,7 @@ import { JavniModule } from "./javni/javni.module";
 import { ClanciModule } from "./clanci/clanci.module";
 import { RacuniModule } from "./racuni/racuni.module";
 import { DnevnikModule } from "./dnevnik/dnevnik.module";
+import { PostavkeFirmeModule } from "./postavke-firme/postavke-firme.module";
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { DnevnikModule } from "./dnevnik/dnevnik.module";
     ClanciModule, // Informativni članci/tekstovi u aplikaciji.
     RacuniModule, // Računi vezani za situacije.
     DnevnikModule, // Građevinski dnevnik (dnevni unosi).
+    PostavkeFirmeModule, // Podaci firme (izdavača) za zaglavlje/podnožje računa.
   ],
 })
 export class AppModule {}

@@ -104,6 +104,8 @@ export interface PredracunDto {
   broj: string;
   nazivObjekta: string;
   investitor: string;
+  investitorAdresa: string | null;
+  investitorId: string | null;
   datum: string;
   koeficijent: string;
   status: StatusPredracuna;
@@ -333,4 +335,40 @@ export interface UpsertDnevnikZaglavljeInput {
   prijavaPocetka?: string;
   pocetakRadova?: string;
   zavrsetakRadova?: string;
+}
+
+// Postavke firme (izdavača računa) - popunjavaju se jednom, idu u zaglavlje/podnožje
+// računa. Sva polja su opciona (null dok ih korisnik ne unese).
+export interface PostavkeFirmeDto {
+  naziv: string | null;
+  djelatnost: string | null;
+  adresa: string | null;
+  postanskiGrad: string | null;
+  telefon: string | null;
+  fax: string | null;
+  mobitel: string | null;
+  email: string | null;
+  web: string | null;
+  ziroRacun: string | null;
+  idBroj: string | null;
+  pdvBroj: string | null;
+  sastavioZadano: string | null;
+  podnozje: string | null;
+}
+
+export interface UpsertPostavkeFirmeInput {
+  naziv?: string;
+  djelatnost?: string;
+  adresa?: string;
+  postanskiGrad?: string;
+  telefon?: string;
+  fax?: string;
+  mobitel?: string;
+  email?: string;
+  web?: string;
+  ziroRacun?: string;
+  idBroj?: string;
+  pdvBroj?: string;
+  sastavioZadano?: string;
+  podnozje?: string;
 }

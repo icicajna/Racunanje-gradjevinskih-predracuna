@@ -39,12 +39,12 @@ export class SituacijeController {
     await this.situacijeService.remove(id);
   }
 
-  // GET /situacije/:id/export/pdf - preuzmi PDF situacije.
+  // GET /situacije/:id/export/pdf - preuzmi PDF situacije (zvanični obrazac).
   @Get("situacije/:id/export/pdf")
   async exportPdf(@Param("id") id: string, @Res() res: Response) {
-    const situacija = await this.situacijeService.getRawForExport(id);
-    const pdf = await this.pdfExportService.generisiPdf(situacija);
-    const naziv = `Situacija-${situacija.broj}-${situacija.predracun.broj}.pdf`;
+    const podaci = await this.situacijeService.getPodaciZaPdf(id);
+    const pdf = await this.pdfExportService.generisiPdf(podaci);
+    const naziv = `Situacija-${podaci.situacija.broj}-${podaci.situacija.predracun.broj}.pdf`;
     res.set({
       "Content-Type": "application/pdf",
       "Content-Disposition": `attachment; filename="${naziv}"`,

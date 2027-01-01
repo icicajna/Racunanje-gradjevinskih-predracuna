@@ -1,9 +1,49 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import Decimal from "decimal.js";
+import { Predracun, Situacija, StavkaPredracuna, StavkaSituacije } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { PredracuniService } from "../predracuni/predracuni.service";
 import { ObracunService } from "../obracun/obracun.service";
 import { CreateSituacijaDto } from "./dto/create-situacija.dto";
+
+// Trovrijednosni iznos (bez PDV-a / PDV / sa PDV-om) - koristi se u zbirnim
+// redovima zvaničnog obrasca situacije.
+export interface TrovrijednosniIznos {
+  bezPdv: string;
+  pdv: string;
+  saPdv: string;
+}
+
+// Kompletan skup podataka za zvanični PDF situacije (kumulativni obračun).
+export interface SituacijaZaPdf {
+  situacija: Situacija & {
+    predracun: Predracun;
+    stavke: (StavkaSituacije & { stavkaPredracuna: StavkaPredracuna })[];
+  };
+  /** Ugovorena vrijednost radova (ukupno iz predračuna). */
+  ugovorena: TrovrijednosniIznos;
+  /** Ukupna vrijednost obavljenih radova zaključno sa OVOM situacijom. */
+  obavljenoKumulativno: TrovrijednosniIznos;
+  /** Vrijednost radova po prethodnoj situaciji (kumulativno prije ove). */
+  prethodna: TrovrijednosniIznos;
+  /** Neto vrijednost radova po OVOJ situaciji. */
+  ovaSituacija: TrovrijednosniIznos;
+  /** Obračun plaćanja (donji lijevi blok obrasca). */
+  placanje: {
+    ukupnaVrijednost: string;
+    doSadaPlaceno: string;
+    avansObracunatUkupno: string;
+    ostajeZaPlatiti: string;
+  };
+  /** Obračun avansa (donji desni blok obrasca). */
+  avans: {
+    primljeno: string;
+    uPrethodnim: string;
+    uOvoj: string;
+    ukupnoObracunato: string;
+    ostaje: string;
+  };
+}
 
 /**
  * Situacija = obračun STVARNO izvedenih količina radova po izdatom predračunu,
@@ -161,19 +201,93 @@ export class SituacijeService {
     await this.prisma.situacija.delete({ where: { id } });
   }
 
-  /** Sirova situacija sa predračunom - koristi export modul za PDF. */
-  async getRawForExport(id: string) {
+  /**
+   * Svi podaci za zvanični PDF situacije: sama situacija (sa stavkama), ugovorena
+   * vrijednost (iz predračuna), kumulativne vrijednosti (do ove i do prethodne
+   * situacije), te obračun plaćanja i avansa. Sav novac se sabira preko Decimal-a.
+   */
+  async getPodaciZaPdf(id: string): Promise<SituacijaZaPdf> {
     const situacija = await this.prisma.situacija.findUnique({
       where: { id },
-      include: {
-        predracun: true,
-        stavke: { include: { stavkaPredracuna: true } },
-      },
+      include: { predracun: true, stavke: { include: { stavkaPredracuna: true } } },
     });
     if (!situacija) {
       throw new NotFoundException("Situacija nije pronađena.");
     }
-    return situacija;
+
+    // Sve situacije predračuna (za kumulativne zbirove po broju).
+    const sveSituacije = await this.prisma.situacija.findMany({
+      where: { predracunId: situacija.predracunId },
+      orderBy: { broj: "asc" },
+      select: { broj: true, ukupnoBezPdv: true, pdv: true, ukupnoSaPdv: true, avansOdbijenOvajPut: true },
+    });
+
+    // Ugovorena vrijednost = ukupno iz predračuna.
+    const predracunDetalji = await this.predracuniService.findOne(situacija.predracunId);
+    const ugovorena: TrovrijednosniIznos = {
+      bezPdv: predracunDetalji.totals.ukupnoBezPdv,
+      pdv: predracunDetalji.totals.pdv,
+      saPdv: predracunDetalji.totals.ukupnoSaPdv,
+    };
+
+    // Zbir (bez PDV/PDV/sa PDV) situacija čiji broj zadovoljava uslov.
+    const zbir = (uslov: (broj: number) => boolean): TrovrijednosniIznos => {
+      let b = new Decimal(0);
+      let p = new Decimal(0);
+      let s = new Decimal(0);
+      for (const x of sveSituacije) {
+        if (!uslov(x.broj)) continue;
+        b = b.plus(x.ukupnoBezPdv.toString());
+        p = p.plus(x.pdv.toString());
+        s = s.plus(x.ukupnoSaPdv.toString());
+      }
+      return { bezPdv: b.toFixed(2), pdv: p.toFixed(2), saPdv: s.toFixed(2) };
+    };
+
+    const obavljenoKumulativno = zbir((broj) => broj <= situacija.broj);
+    const prethodna = zbir((broj) => broj < situacija.broj);
+    const ovaSituacija: TrovrijednosniIznos = {
+      bezPdv: new Decimal(situacija.ukupnoBezPdv.toString()).toFixed(2),
+      pdv: new Decimal(situacija.pdv.toString()).toFixed(2),
+      saPdv: new Decimal(situacija.ukupnoSaPdv.toString()).toFixed(2),
+    };
+
+    // Avans: primljeni = procenat avansa × ugovorena vrijednost sa PDV-om (ista
+    // osnovica kao u obračunu situacije); obračunato = zbir "odbijeno ovaj put".
+    const avansProcenat = predracunDetalji.avansProcenat;
+    const primljeniAvans = avansProcenat
+      ? this.obracun.izracunajGaranciju(ugovorena.saPdv, avansProcenat)
+      : "0.00";
+    const zbirAvansa = (uslov: (broj: number) => boolean): string => {
+      let a = new Decimal(0);
+      for (const x of sveSituacije) if (uslov(x.broj)) a = a.plus(x.avansOdbijenOvajPut.toString());
+      return a.toFixed(2);
+    };
+    const avansUPrethodnim = zbirAvansa((broj) => broj < situacija.broj);
+    const avansUOvoj = new Decimal(situacija.avansOdbijenOvajPut.toString()).toFixed(2);
+    const avansUkupnoObracunato = new Decimal(avansUPrethodnim).plus(avansUOvoj).toFixed(2);
+    const avansOstaje = new Decimal(primljeniAvans).minus(avansUkupnoObracunato).toFixed(2);
+
+    return {
+      situacija,
+      ugovorena,
+      obavljenoKumulativno,
+      prethodna,
+      ovaSituacija,
+      placanje: {
+        ukupnaVrijednost: obavljenoKumulativno.saPdv,
+        doSadaPlaceno: prethodna.saPdv,
+        avansObracunatUkupno: avansUkupnoObracunato,
+        ostajeZaPlatiti: new Decimal(situacija.zaIsplatu.toString()).toFixed(2),
+      },
+      avans: {
+        primljeno: primljeniAvans,
+        uPrethodnim: avansUPrethodnim,
+        uOvoj: avansUOvoj,
+        ukupnoObracunato: avansUkupnoObracunato,
+        ostaje: avansOstaje,
+      },
+    };
   }
 
   // Pretvara zapis situacije (s Decimal poljima) u oblik za frontend: Decimal ->

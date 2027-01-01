@@ -25,6 +25,8 @@ import { datumZaInput } from "@/lib/format";
 type HeaderPatch = Partial<{
   nazivObjekta: string;
   investitor: string;
+  investitorAdresa: string;
+  investitorId: string;
   datum: string;
   koeficijent: string;
   avansProcenat: string;
@@ -55,6 +57,8 @@ export function PredracunHeader({
   // reference na debounce tajmer i "čekaonicu" izmjena.
   const [naziv, setNaziv] = useState(predracun.nazivObjekta);
   const [investitor, setInvestitor] = useState(predracun.investitor);
+  const [investitorAdresa, setInvestitorAdresa] = useState(predracun.investitorAdresa ?? "");
+  const [investitorId, setInvestitorId] = useState(predracun.investitorId ?? "");
   const [datum, setDatum] = useState(datumZaInput(predracun.datum));
   const [koeficijent, setKoeficijent] = useState(predracun.koeficijent);
   const [avansProcenat, setAvansProcenat] = useState(predracun.avansProcenat ?? "");
@@ -68,6 +72,8 @@ export function PredracunHeader({
   useEffect(() => {
     setNaziv(predracun.nazivObjekta);
     setInvestitor(predracun.investitor);
+    setInvestitorAdresa(predracun.investitorAdresa ?? "");
+    setInvestitorId(predracun.investitorId ?? "");
     setDatum(datumZaInput(predracun.datum));
     setKoeficijent(predracun.koeficijent);
     setAvansProcenat(predracun.avansProcenat ?? "");
@@ -174,6 +180,36 @@ export function PredracunHeader({
             placeholder="Naziv investitora"
           />
         </div>
+        {!javni && (
+          <>
+            <div className="space-y-1">
+              <Label htmlFor="investitorAdresa">Adresa investitora</Label>
+              <Input
+                id="investitorAdresa"
+                value={investitorAdresa}
+                disabled={izdat}
+                onChange={(e) => {
+                  setInvestitorAdresa(e.target.value);
+                  scheduleSave({ investitorAdresa: e.target.value });
+                }}
+                placeholder="Ulica i grad (za račun)"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="investitorId">ID broj investitora</Label>
+              <Input
+                id="investitorId"
+                value={investitorId}
+                disabled={izdat}
+                onChange={(e) => {
+                  setInvestitorId(e.target.value);
+                  scheduleSave({ investitorId: e.target.value });
+                }}
+                placeholder="ID/MB kupca (za račun)"
+              />
+            </div>
+          </>
+        )}
         <div className="space-y-1">
           <Label htmlFor="datum">Datum</Label>
           <Input

@@ -97,6 +97,10 @@ model Predracun {
   broj             String           @unique
   nazivObjekta     String
   investitor       String
+  /// Adresa i ID/MB investitora (kupca) - prikazuju se u bloku kupca na računu.
+  /// Opciono; stariji predračuni ih nemaju.
+  investitorAdresa String?
+  investitorId     String?
   datum            DateTime
   koeficijent      Decimal          @db.Decimal(6, 4) @default(1.075)
   status           StatusPredracuna @default(NACRT)
@@ -224,6 +228,32 @@ model Zaposlenik {
   createdAt   DateTime @default(now())
 
   @@map("zaposlenici")
+}
+
+/// Postavke firme (izdavača računa) - jedinstveni red (id = "firma"). Podaci koji
+/// idu u zaglavlje i podnožje izlaznih dokumenata (prije svega računa): naziv,
+/// adresa, žiro račun, ID/PDV broj i kontakt. Popunjavaju se jednom, kroz ekran
+/// "Postavke firme". Sva polja su opciona dok ih korisnik ne popuni.
+model PostavkeFirme {
+  id             String   @id @default("firma")
+  naziv          String?
+  djelatnost     String?
+  adresa         String?
+  postanskiGrad  String?
+  telefon        String?
+  fax            String?
+  mobitel        String?
+  email          String?
+  web            String?
+  ziroRacun      String?
+  idBroj         String?
+  pdvBroj        String?
+  sastavioZadano String?
+  podnozje       String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@map("postavke_firme")
 }
 
 /// Članak za javnu sekciju "Korisne informacije" (sadržaj stiže iz literature).

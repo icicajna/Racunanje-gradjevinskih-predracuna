@@ -9,7 +9,6 @@ import { PredracunHeader } from "@/components/PredracunHeader";
 import { NormativiSidebar } from "@/components/NormativiSidebar";
 import { RucnaStavkaDialog } from "@/components/RucnaStavkaDialog";
 import { StavkeTable } from "@/components/StavkeTable";
-import { AnalizaCijenePanel } from "@/components/AnalizaCijenePanel";
 import { PretplataDialog } from "@/components/PretplataDialog";
 import { TotalsFooter } from "@/components/TotalsFooter";
 import { api, ApiError } from "@/api/client";
@@ -42,7 +41,6 @@ function porukaGreske(e: unknown): string {
 export function JavniAlat() {
   const qc = useQueryClient();
   const [predracunId, setPredracunId] = useState<string | null>(null); // id aktivnog predračuna
-  const [selectedStavkaId, setSelectedStavkaId] = useState<string | null>(null); // stavka prikazana u panelu analize
   const [normativQuery, setNormativQuery] = useState(""); // tekst pretrage normativa u sidebaru
   const [prikaziPretplatu, setPrikaziPretplatu] = useState(false); // da li je otvoren paywall dijalog
 
@@ -76,14 +74,6 @@ export function JavniAlat() {
   const predracunQuery = useJavniPredracunQuery(predracunId);
   const predracun = predracunQuery.data;
 
-  // Ako je selektovana stavka u međuvremenu obrisana (npr. nakon reorder/brisanja),
-  // poništi selekciju da panel analize ne pokazuje nepostojeću stavku.
-  useEffect(() => {
-    if (predracun && selectedStavkaId && !predracun.stavke.some((s) => s.id === selectedStavkaId)) {
-      setSelectedStavkaId(null);
-    }
-  }, [predracun, selectedStavkaId]);
-
   const { updateHeader, addNormativ, addRucna, updateStavka, removeStavka, reorderStavke } =
     useJavniPredracunMutations(predracunId, () => setPrikaziPretplatu(true));
 
@@ -115,14 +105,12 @@ export function JavniAlat() {
       qc.setQueryData(["javni-predracun", data.id], data);
       sessionStorage.setItem(SESSION_KLJUC, data.id);
       setPredracunId(data.id);
-      setSelectedStavkaId(null);
       toast.success("Novi predračun je spreman.");
     },
     onError: (e) => toast.error(porukaGreske(e)),
   });
 
-  // Objekat selektovane stavke (za panel analize) i zbirni indikator učitavanja.
-  const selektovanaStavka = predracun?.stavke.find((s) => s.id === selectedStavkaId) ?? null;
+  // Zbirni indikator učitavanja.
   const ucitavanje = bootstrap.isLoading || predracunQuery.isLoading;
 
   if (bootstrap.isError) {
@@ -193,15 +181,11 @@ export function JavniAlat() {
                 </div>
                 <StavkeTable
                   predracun={predracun}
-                  selectedStavkaId={selectedStavkaId}
-                  onSelectStavka={setSelectedStavkaId}
                   onUpdateKolicina={(stavkaId, kolicina) => updateStavka.mutate({ stavkaId, data: { kolicina } })}
                   onRemoveStavka={(stavkaId) => removeStavka.mutate(stavkaId)}
                   onReorder={(stavke) => reorderStavke.mutate(stavke)}
                 />
               </div>
-
-              <AnalizaCijenePanel stavka={selektovanaStavka} />
             </div>
           </>
         )}

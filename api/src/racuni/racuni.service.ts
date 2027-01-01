@@ -89,11 +89,14 @@ export class RacuniService {
     return this.findOne(id);
   }
 
-  /** Sirov račun sa situacijom i predračunom - koristi export modul za PDF. */
+  /** Sirov račun sa situacijom (i njenim stavkama) i predračunom - za PDF izvoz. */
   async getRawForExport(id: string) {
     const racun = await this.prisma.racun.findUnique({
       where: { id },
-      include: { situacija: true, predracun: true },
+      include: {
+        situacija: { include: { stavke: { include: { stavkaPredracuna: true } } } },
+        predracun: true,
+      },
     });
     if (!racun) {
       throw new NotFoundException("Račun nije pronađen.");

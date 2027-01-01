@@ -1,4 +1,4 @@
-import { ClipboardList, FilePlus2, HardHat, LogOut, UserCircle, Users } from "lucide-react";
+import { Building2, ClipboardList, FilePlus2, HardHat, LogOut, UserCircle, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -7,16 +7,17 @@ import { cn } from "@/lib/utils";
 // govori koja stavka je trenutno aktivna da se istakne bojom.
 
 interface SidebarProps {
-  active: "lista" | "zaposlenici" | "profil" | null; // koja je stranica aktivna
+  active: "lista" | "zaposlenici" | "postavke" | "profil" | null; // koja je stranica aktivna
   onNoviPredracun: () => void;
   onProjekti: () => void;
   onZaposlenici: () => void;
+  onPostavke: () => void;
   onProfil: () => void;
   onOdjava: () => void;
   ucitavanje?: boolean; // true dok se novi predračun kreira (onemogući dugme)
 }
 
-export function Sidebar({ active, onNoviPredracun, onProjekti, onZaposlenici, onProfil, onOdjava, ucitavanje }: SidebarProps) {
+export function Sidebar({ active, onNoviPredracun, onProjekti, onZaposlenici, onPostavke, onProfil, onOdjava, ucitavanje }: SidebarProps) {
   return (
     <aside className="fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r bg-card">
       <div className="flex items-center gap-2 px-4 py-4">
@@ -57,6 +58,17 @@ export function Sidebar({ active, onNoviPredracun, onProjekti, onZaposlenici, on
       </nav>
 
       <div className="space-y-1 border-t px-3 py-3">
+        <button
+          type="button"
+          onClick={onPostavke}
+          className={cn(
+            "flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+            active === "postavke" ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+          )}
+        >
+          <Building2 className="h-4 w-4" aria-hidden="true" />
+          Postavke firme
+        </button>
         <button
           type="button"
           onClick={onProfil}

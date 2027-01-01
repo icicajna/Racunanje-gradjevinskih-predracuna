@@ -9,13 +9,13 @@ import { PredracunHeader } from "@/components/PredracunHeader";
 import { NormativiSidebar } from "@/components/NormativiSidebar";
 import { RucnaStavkaDialog } from "@/components/RucnaStavkaDialog";
 import { StavkeTable } from "@/components/StavkeTable";
-import { AnalizaCijenePanel } from "@/components/AnalizaCijenePanel";
 import { TotalsFooter } from "@/components/TotalsFooter";
 import { PredracuniLista } from "@/components/PredracuniLista";
 import { SituacijeView } from "@/components/SituacijeView";
 import { RacuniView } from "@/components/RacuniView";
 import { DnevnikView } from "@/components/DnevnikView";
 import { ZaposleniciView } from "@/components/ZaposleniciView";
+import { PostavkeFirmeView } from "@/components/PostavkeFirmeView";
 import { ProfilView } from "@/components/ProfilView";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, ApiError } from "@/api/client";
@@ -27,7 +27,7 @@ import { useLogoutMutation } from "@/hooks/useAuth";
 // računi, dnevnik, zaposlenici, profil), i slaže sve komponente oko toga.
 
 // Mogući prikazi u glavnom dijelu (mijenjaju se klikom u Sidebaru/tabovima).
-type Prikaz = "predracun" | "lista" | "situacije" | "racuni" | "dnevnik" | "zaposlenici" | "profil";
+type Prikaz = "predracun" | "lista" | "situacije" | "racuni" | "dnevnik" | "zaposlenici" | "postavke" | "profil";
 
 function porukaGreske(e: unknown): string {
   if (e instanceof ApiError) return e.message;
@@ -38,10 +38,9 @@ export default function App() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const logout = useLogoutMutation();
-  // Lokalno stanje ekrana: koji predračun je otvoren, koja je stavka označena
-  // (za panel analize), tekst pretrage normativa i koji se prikaz gleda.
+  // Lokalno stanje ekrana: koji predračun je otvoren, tekst pretrage normativa
+  // i koji se prikaz gleda.
   const [predracunId, setPredracunId] = useState<string | null>(null);
-  const [selectedStavkaId, setSelectedStavkaId] = useState<string | null>(null);
   const [normativQuery, setNormativQuery] = useState("");
   const [prikaz, setPrikaz] = useState<Prikaz>("predracun");
 
@@ -66,14 +65,6 @@ export default function App() {
   const predracunQuery = usePredracunQuery(predracunId);
   const predracun = predracunQuery.data;
 
-  // Ako označena stavka nestane (npr. obrisana), poništi selekciju da panel
-  // analize ne pokazuje nešto čega više nema.
-  useEffect(() => {
-    if (predracun && selectedStavkaId && !predracun.stavke.some((s) => s.id === selectedStavkaId)) {
-      setSelectedStavkaId(null);
-    }
-  }, [predracun, selectedStavkaId]);
-
   const { updateHeader, addNormativ, addRucna, updateStavka, removeStavka, reorderStavke, izdaj, vratiUIzradu } =
     usePredracunMutations(predracunId);
 
@@ -87,16 +78,14 @@ export default function App() {
     onSuccess: (data) => {
       qc.setQueryData(["predracun", data.id], data);
       setPredracunId(data.id);
-      setSelectedStavkaId(null);
       setPrikaz("predracun");
       toast.success(`Kreiran je novi predračun ${data.broj}.`);
     },
     onError: (e) => toast.error(porukaGreske(e)),
   });
 
-  // Izvedene vrijednosti: označena stavka (objekat), je li se nešto učitava i
-  // je li predračun izdat (zaključan) - od čega zavisi je li interfejs "read-only".
-  const selektovanaStavka = predracun?.stavke.find((s) => s.id === selectedStavkaId) ?? null;
+  // Izvedene vrijednosti: je li se nešto učitava i je li predračun izdat
+  // (zaključan) - od čega zavisi je li interfejs "read-only".
   const ucitavanje = bootstrap.isLoading || predracunQuery.isLoading;
   const izdat = predracun?.status === "IZDAT";
 
@@ -122,13 +111,16 @@ export default function App() {
             ? "lista"
             : prikaz === "zaposlenici"
               ? "zaposlenici"
-              : prikaz === "profil"
-                ? "profil"
-                : null
+              : prikaz === "postavke"
+                ? "postavke"
+                : prikaz === "profil"
+                  ? "profil"
+                  : null
         }
         onNoviPredracun={() => noviPredracun.mutate()}
         onProjekti={() => setPrikaz("lista")}
         onZaposlenici={() => setPrikaz("zaposlenici")}
+        onPostavke={() => setPrikaz("postavke")}
         onProfil={() => setPrikaz("profil")}
         onOdjava={odjava}
         ucitavanje={noviPredracun.isPending}
@@ -140,12 +132,13 @@ export default function App() {
             <PredracuniLista
               onOdaberi={(id) => {
                 setPredracunId(id);
-                setSelectedStavkaId(null);
                 setPrikaz("predracun");
               }}
             />
           ) : prikaz === "zaposlenici" ? (
             <ZaposleniciView onNazad={() => setPrikaz("predracun")} />
+          ) : prikaz === "postavke" ? (
+            <PostavkeFirmeView onNazad={() => setPrikaz("predracun")} />
           ) : prikaz === "profil" ? (
             <ProfilView onNazad={() => setPrikaz("predracun")} onOdjava={odjava} />
           ) : ucitavanje || !predracun ? (
@@ -195,16 +188,12 @@ export default function App() {
                       </div>
                       <StavkeTable
                         predracun={predracun}
-                        selectedStavkaId={selectedStavkaId}
-                        onSelectStavka={setSelectedStavkaId}
                         onUpdateKolicina={(stavkaId, kolicina) => updateStavka.mutate({ stavkaId, data: { kolicina } })}
                         onRemoveStavka={(stavkaId) => removeStavka.mutate(stavkaId)}
                         onReorder={(stavke) => reorderStavke.mutate(stavke)}
                         readOnly={izdat}
                       />
                     </div>
-
-                    <AnalizaCijenePanel stavka={selektovanaStavka} />
                   </div>
                 </>
               )}

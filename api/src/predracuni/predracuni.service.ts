@@ -127,6 +127,8 @@ export class PredracuniService {
       data: {
         ...(dto.nazivObjekta !== undefined && { nazivObjekta: dto.nazivObjekta }),
         ...(dto.investitor !== undefined && { investitor: dto.investitor }),
+        ...(dto.investitorAdresa !== undefined && { investitorAdresa: dto.investitorAdresa }),
+        ...(dto.investitorId !== undefined && { investitorId: dto.investitorId }),
         ...(dto.datum !== undefined && { datum: new Date(dto.datum) }),
         ...(dto.koeficijent !== undefined && { koeficijent: dto.koeficijent }),
         ...(dto.avansProcenat !== undefined && { avansProcenat: dto.avansProcenat }),
@@ -545,6 +547,8 @@ export class PredracuniService {
       broj: predracun.broj,
       nazivObjekta: predracun.nazivObjekta,
       investitor: predracun.investitor,
+      investitorAdresa: predracun.investitorAdresa ?? null,
+      investitorId: predracun.investitorId ?? null,
       datum: predracun.datum,
       koeficijent: predracun.koeficijent.toString(),
       status: predracun.status,

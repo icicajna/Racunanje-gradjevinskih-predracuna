@@ -1,68 +1,54 @@
 import { Injectable } from "@nestjs/common";
-import { Predracun, StavkaPredracuna, StavkaSituacije, Situacija } from "@prisma/client";
+import { PostavkeFirme } from "@prisma/client";
 import { formatirajBrojKM, formatirajDatum } from "../common/format.util";
 import { generisiPdfIzHtml } from "../common/pdf.util";
+import { PostavkeFirmeService } from "../postavke-firme/postavke-firme.service";
+import type { SituacijaZaPdf } from "./situacije.service";
 
-type SituacijaZaIzvoz = Situacija & {
-  predracun: Predracun;
-  stavke: (StavkaSituacije & { stavkaPredracuna: StavkaPredracuna })[];
-};
-
-const NAZIV_TIPA: Record<string, string> = {
-  PRIVREMENA: "Privremena situacija",
-  OKONCANA: "Okončana situacija",
+const NAZIV_TIPA_VELIKO: Record<string, string> = {
+  PRIVREMENA: "PRIVREMENA SITUACIJA",
+  OKONCANA: "OKONČANA SITUACIJA",
 };
 
 /**
- * PDF izvoz jedne situacije. Isti pristup kao kod predračuna (HTML -> PDF preko
- * zajedničkog helpera), ali tabela prikazuje izvedene količine: ugovoreno,
- * izvedeno ovaj put, kumulativno, % izvršenja, cijenu i iznos.
+ * PDF izvoz situacije u zvaničnom izgledu građevinske (privremene/okončane)
+ * situacije: zaglavlje izdavača (iz Postavki firme), blok naručitelja, zbirna
+ * tabela (ugovoreno / ukupno izvedeno / po prethodnoj / po ovoj situaciji),
+ * izjava, potpisi te obračun plaćanja i avansa.
  */
 @Injectable()
 export class SituacijaPdfExportService {
-  async generisiPdf(situacija: SituacijaZaIzvoz): Promise<Buffer> {
-    return generisiPdfIzHtml(this.renderHtml(situacija));
+  constructor(private readonly postavkeService: PostavkeFirmeService) {}
+
+  async generisiPdf(podaci: SituacijaZaPdf): Promise<Buffer> {
+    const postavke = await this.postavkeService.get();
+    return generisiPdfIzHtml(this.renderHtml(podaci, postavke));
   }
 
-  // Slaže HTML situacije: stavke grupisane po grupi radova; za svaku stavku
-  // % izvršenja = kumulativno / ugovoreno × 100 (ili "-" ako ugovoreno = 0).
-  private renderHtml(situacija: SituacijaZaIzvoz): string {
-    const grupe = new Map<string, (StavkaSituacije & { stavkaPredracuna: StavkaPredracuna })[]>();
-    for (const s of situacija.stavke) {
-      const lista = grupe.get(s.stavkaPredracuna.grupaRadova) ?? [];
-      lista.push(s);
-      grupe.set(s.stavkaPredracuna.grupaRadova, lista);
-    }
+  private renderHtml(podaci: SituacijaZaPdf, f: PostavkeFirme | null): string {
+    const { situacija: s, ugovorena, obavljenoKumulativno, prethodna, ovaSituacija, placanje, avans } = podaci;
+    const p = s.predracun;
+    const broj = (n: string) => formatirajBrojKM(n, false);
+    const grad = (f?.postanskiGrad ?? "").replace(/^\s*\d+\s*/, "").trim();
+    const period =
+      s.periodOd && s.periodDo ? `${formatirajDatum(s.periodOd)} - ${formatirajDatum(s.periodDo)}` : "-";
+    const naslov = `${s.broj}. ${NAZIV_TIPA_VELIKO[s.tip] ?? String(s.tip)}`;
 
-    const grupeHtml = Array.from(grupe.entries())
-      .map(([naziv, stavke]) => {
-        const redovi = stavke
-          .map((s) => {
-            const ugovoreno = Number(s.stavkaPredracuna.kolicina);
-            const kumulativno = Number(s.kumulativnoIzvedeno);
-            const procenat = ugovoreno > 0 ? ((kumulativno / ugovoreno) * 100).toFixed(1) : "-";
-            return `
-          <tr>
-            <td>${this.escape(s.stavkaPredracuna.sifra)}</td>
-            <td>${this.escape(s.stavkaPredracuna.opis)}</td>
-            <td class="center">${this.escape(s.stavkaPredracuna.jedinica)}</td>
-            <td class="right">${formatirajBrojKM(ugovoreno, false)}</td>
-            <td class="right">${formatirajBrojKM(s.izvedenoOvajPut.toString(), false)}</td>
-            <td class="right">${formatirajBrojKM(kumulativno, false)}</td>
-            <td class="center">${procenat}%</td>
-            <td class="right">${formatirajBrojKM(s.jedinicnaCijena.toString())}</td>
-            <td class="right">${formatirajBrojKM(s.iznosOvajPut.toString())}</td>
-          </tr>`;
-          })
-          .join("");
-        return `<tr class="grupa-naslov"><td colspan="9">${this.escape(naziv)}</td></tr>${redovi}`;
-      })
-      .join("");
+    // Jedan red zbirne tabele.
+    const red = (oznaka: string, iznos: { bezPdv: string; pdv: string; saPdv: string }, jak = false) => `
+      <tr class="${jak ? "jak" : ""}">
+        <td>${this.escape(oznaka)}</td>
+        <td class="center">KM</td>
+        <td class="right">${broj(iznos.bezPdv)}</td>
+        <td class="right">${broj(iznos.pdv)}</td>
+        <td class="right">${broj(iznos.saPdv)}</td>
+      </tr>`;
 
-    const periodHtml =
-      situacija.periodOd && situacija.periodDo
-        ? `${formatirajDatum(situacija.periodOd)} - ${formatirajDatum(situacija.periodDo)}`
-        : "-";
+    // Red u donjim blokovima (obračun plaćanja/avansa).
+    const redObracun = (oznaka: string, vrijednost: string, okvir = false) => `
+      <div class="obr-red ${okvir ? "obr-okvir" : ""}">
+        <span>${this.escape(oznaka)}</span><span class="right">${broj(vrijednost)}</span>
+      </div>`;
 
     return `<!doctype html>
 <html lang="bs">
@@ -70,72 +56,168 @@ export class SituacijaPdfExportService {
 <meta charset="utf-8" />
 <style>
   * { box-sizing: border-box; }
-  body { font-family: 'Inter', Arial, sans-serif; color: #1a1a1a; font-size: 11px; margin: 0; }
-  h1 { font-size: 17px; margin: 0 0 4px; }
-  .demo-napomena { background: #fff4e5; border: 1px solid #f0b429; color: #92400e; padding: 6px 10px; border-radius: 6px; font-size: 10px; margin-bottom: 14px; }
-  .zaglavlje { display: flex; justify-content: space-between; margin-bottom: 14px; flex-wrap: wrap; gap: 8px; }
-  .zaglavlje-polje { margin-bottom: 2px; }
-  .zaglavlje-label { color: #555; font-size: 9px; text-transform: uppercase; letter-spacing: 0.03em; }
-  table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-  th, td { border: 1px solid #d0d5dd; padding: 4px 6px; }
-  th { background: #f2f4f7; text-align: left; font-size: 10px; }
-  td.center, th.center { text-align: center; }
-  td.right, th.right { text-align: right; }
-  tr.grupa-naslov td { background: #e8ecf5; font-weight: 700; }
-  .totals { margin-top: 16px; width: 340px; margin-left: auto; }
-  .totals div { display: flex; justify-content: space-between; padding: 3px 0; }
-  .totals .odbitak { color: #92400e; }
-  .totals .sa-pdv { font-weight: 700; border-top: 1px solid #ccc; margin-top: 4px; padding-top: 6px; }
-  .totals .za-isplatu { font-weight: 700; font-size: 15px; border-top: 2px solid #1a1a1a; margin-top: 4px; padding-top: 6px; }
-  .footer-napomena { margin-top: 24px; font-size: 10px; color: #777; }
+  body { font-family: 'Inter', Arial, sans-serif; color: #111; font-size: 11px; margin: 0; }
+  .right { text-align: right; }
+  .center { text-align: center; }
+
+  .vrh { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+  .naziv-firme { font-size: 20px; font-weight: 800; letter-spacing: -0.3px; }
+  .djelatnost { font-weight: 700; font-size: 10px; margin-top: 1px; }
+  .sitno { font-size: 9px; margin-top: 1px; line-height: 1.45; }
+
+  .srednji { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-top: 20px; }
+  .narucitelj-lbl { color: #555; margin-bottom: 4px; }
+  .narucitelj-naziv { font-weight: 800; font-size: 13px; line-height: 1.5; }
+  .info { border-collapse: collapse; min-width: 300px; }
+  .info td { border: 1px solid #111; padding: 4px 8px; }
+  .info td.k { font-weight: 700; }
+  .info td.v { text-align: center; }
+  .info tr.glava td { font-size: 15px; font-weight: 800; }
+
+  .naslov { text-align: center; font-size: 18px; font-weight: 800; margin: 24px 0 12px; }
+  .pod { margin: 2px 0; }
+  .pod .lbl { display: inline-block; min-width: 90px; color: #333; }
+  .pod .val { font-weight: 700; }
+
+  table.zbir { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  table.zbir th, table.zbir td { border: 1px solid #111; padding: 5px 7px; }
+  table.zbir thead th { background: #f2f4f7; text-align: center; font-size: 10px; }
+  table.zbir td.right, table.zbir td.center { white-space: nowrap; }
+  table.zbir td.right { text-align: right; }
+  table.zbir td.center { text-align: center; width: 44px; }
+  table.zbir tr.jak td { font-weight: 800; }
+
+  .izjava { margin-top: 16px; font-size: 10px; }
+
+  .potpisi { display: flex; justify-content: space-between; gap: 40px; margin-top: 36px; }
+  .potpisi .kol { flex: 1; }
+  .potpis { margin-top: 26px; }
+  .potpis .crta { border-top: 1px solid #111; }
+  .potpis .opis { text-align: center; font-size: 9px; margin-top: 2px; }
+
+  .obracuni { display: flex; justify-content: space-between; gap: 40px; margin-top: 30px; }
+  .obracuni .blok { flex: 1; }
+  .obracuni h3 { font-size: 12px; font-weight: 800; margin: 0 0 6px; }
+  .obr-red { display: flex; justify-content: space-between; padding: 3px 0; }
+  .obr-red span.right { white-space: nowrap; }
+  .obr-okvir { border: 1px solid #111; padding: 5px 7px; font-weight: 800; margin-top: 4px; }
+
+  .footer { margin-top: 26px; font-size: 9px; color: #333; }
+  .footer .kontakt { display: flex; justify-content: space-between; }
+  .footer .podnozje { margin-top: 10px; text-align: center; white-space: pre-line; border-top: 1px solid #ccc; padding-top: 6px; }
 </style>
 </head>
 <body>
-  <h1>${NAZIV_TIPA[situacija.tip] ?? situacija.tip} br. ${situacija.broj}</h1>
-  <div class="demo-napomena">DEMO normativi - podaci zasnovani na probnim normativima koje treba provjeriti prije stvarne upotrebe.</div>
-  <div class="zaglavlje">
+  <!-- Zaglavlje: izdavač -->
+  <div class="vrh">
     <div>
-      <div class="zaglavlje-polje"><span class="zaglavlje-label">Predračun</span><br/>${this.escape(situacija.predracun.broj)}</div>
-      <div class="zaglavlje-polje"><span class="zaglavlje-label">Naziv objekta</span><br/>${this.escape(situacija.predracun.nazivObjekta || "-")}</div>
-    </div>
-    <div>
-      <div class="zaglavlje-polje"><span class="zaglavlje-label">Investitor</span><br/>${this.escape(situacija.predracun.investitor || "-")}</div>
-      <div class="zaglavlje-polje"><span class="zaglavlje-label">Datum situacije</span><br/>${formatirajDatum(situacija.datum)}</div>
-    </div>
-    <div>
-      <div class="zaglavlje-polje"><span class="zaglavlje-label">Period</span><br/>${periodHtml}</div>
+      <div class="naziv-firme">${this.escape(f?.naziv ?? "")}</div>
+      ${f?.djelatnost ? `<div class="djelatnost">${this.escape(f.djelatnost)}</div>` : ""}
+      ${f?.podnozje ? `<div class="sitno">${this.escape(this.prvaLinija(f.podnozje))}</div>` : ""}
+      ${f?.adresa || f?.postanskiGrad ? `<div class="sitno">${this.escape([f?.postanskiGrad, f?.adresa].filter(Boolean).join(", "))}</div>` : ""}
+      ${f?.idBroj || f?.pdvBroj ? `<div class="sitno">${[f?.idBroj ? "ID: " + this.escape(f.idBroj) : "", f?.pdvBroj ? "PDV: " + this.escape(f.pdvBroj) : ""].filter(Boolean).join("  •  ")}</div>` : ""}
+      ${f?.ziroRacun ? `<div class="sitno">IBAN: ${this.escape(f.ziroRacun)}</div>` : ""}
+      ${f?.telefon || f?.fax || f?.mobitel ? `<div class="sitno">${[f?.telefon ? "Tel: " + this.escape(f.telefon) : "", f?.fax ? "Fax: " + this.escape(f.fax) : "", f?.mobitel ? "Mob: " + this.escape(f.mobitel) : ""].filter(Boolean).join("  •  ")}</div>` : ""}
+      ${f?.email ? `<div class="sitno">${this.escape(f.email)}</div>` : ""}
+      ${f?.web ? `<div class="sitno">${this.escape(f.web)}</div>` : ""}
     </div>
   </div>
-  <table>
+
+  <!-- Naručitelj + info box -->
+  <div class="srednji">
+    <div>
+      <div class="narucitelj-lbl">Naručitelj:</div>
+      <div class="narucitelj-naziv">
+        ${this.escape(p.investitor || "-")}<br/>
+        ${p.investitorId ? "ID " + this.escape(p.investitorId) + "<br/>" : ""}
+        ${p.investitorAdresa ? this.escape(p.investitorAdresa) : ""}
+      </div>
+    </div>
+    <table class="info">
+      <tr class="glava"><td class="k">Situacija br.</td><td class="v">${this.escape(String(s.broj))}</td></tr>
+      <tr><td class="k">Predračun (ugovor)</td><td class="v">${this.escape(p.broj)}</td></tr>
+      <tr><td class="k">Mjesto izdavanja</td><td class="v">${this.escape(grad || "-")}</td></tr>
+      <tr><td class="k">Datum izdavanja</td><td class="v">${formatirajDatum(s.datum)}</td></tr>
+      <tr><td class="k">Period radova</td><td class="v">${this.escape(period)}</td></tr>
+    </table>
+  </div>
+
+  <div class="naslov">${this.escape(naslov)}</div>
+
+  <div class="pod"><span class="lbl">Objekt:</span> <span class="val">${this.escape(p.nazivObjekta || "-")}</span></div>
+  <div class="pod"><span class="lbl">Predračun:</span> <span class="val">${this.escape(p.broj)}</span></div>
+
+  <!-- Zbirna tabela -->
+  <table class="zbir">
     <thead>
       <tr>
-        <th>Šifra</th>
-        <th>Opis pozicije</th>
-        <th class="center">JM</th>
-        <th class="right">Ugovoreno</th>
-        <th class="right">Izvedeno ovaj put</th>
-        <th class="right">Kumulativno</th>
-        <th class="center">% izvršenja</th>
-        <th class="right">Jed. cijena</th>
-        <th class="right">Iznos ovaj put</th>
+        <th></th>
+        <th class="center">Jed.</th>
+        <th class="right">Vrijednost bez PDV-a</th>
+        <th class="right">PDV (17%)</th>
+        <th class="right">Ukupno sa PDV-om</th>
       </tr>
     </thead>
     <tbody>
-      ${grupeHtml}
+      ${red("Ugovorena vrijednost radova", ugovorena)}
+      ${red("Ukupna vrijednost obavljenih radova", obavljenoKumulativno)}
+      ${red("Vrijednost radova po prethodnoj situaciji", prethodna)}
+      <tr class="jak"><td colspan="5">Neto vrijednost radova po ovoj situaciji</td></tr>
+      ${red("Oporezivo po stopi 17%", ovaSituacija)}
+      ${red("Neto vrijednost radova po ovoj situaciji ukupno", ovaSituacija, true)}
     </tbody>
   </table>
-  <div class="totals">
-    <div><span>Ukupno ovaj put bez PDV-a</span><span>${formatirajBrojKM(situacija.ukupnoBezPdv.toString())}</span></div>
-    <div><span>PDV 17%</span><span>${formatirajBrojKM(situacija.pdv.toString())}</span></div>
-    <div class="sa-pdv"><span>Ukupno ovaj put sa PDV-om</span><span>${formatirajBrojKM(situacija.ukupnoSaPdv.toString())}</span></div>
-    <div class="odbitak"><span>Odbijen avans</span><span>-${formatirajBrojKM(Math.abs(Number(situacija.avansOdbijenOvajPut)))}</span></div>
-    <div class="odbitak"><span>Zadržana garancija</span><span>-${formatirajBrojKM(Math.abs(Number(situacija.garancijaZadrzanaOvajPut)))}</span></div>
-    <div class="za-isplatu"><span>ZA ISPLATU</span><span>${formatirajBrojKM(situacija.zaIsplatu.toString())}</span></div>
+
+  <div class="izjava">
+    Jamčimo pod moralnom, materijalnom i krivičnom odgovornošću za količine i kvalitetu obračunatih radova.
+    Količine radova unesene su na temelju podataka iz građevinske knjige.
   </div>
-  ${situacija.napomena ? `<p><strong>Napomena:</strong> ${this.escape(situacija.napomena)}</p>` : ""}
-  <div class="footer-napomena">Dokument generisan automatski - ${NAZIV_TIPA[situacija.tip] ?? situacija.tip}.</div>
+
+  <!-- Potpisi -->
+  <div class="potpisi">
+    <div class="kol">
+      <div class="potpis"><div class="crta"></div><div class="opis">Situaciju sastavio</div></div>
+      <div class="potpis"><div class="crta"></div><div class="opis">Nadzorno tijelo</div></div>
+      <div class="potpis"><div class="crta"></div><div class="opis">Naručitelj gradnje</div></div>
+    </div>
+    <div class="kol">
+      <div class="potpis"><div class="crta"></div><div class="opis">Izvoditelj</div></div>
+      <div class="potpis"><div class="crta"></div><div class="opis">Mjesto i datum</div></div>
+    </div>
+  </div>
+
+  <!-- Obračun plaćanja / avansa -->
+  <div class="obracuni">
+    <div class="blok">
+      <h3>OBRAČUN PLAĆANJA</h3>
+      ${redObracun("Ukupna vrijednost KM", placanje.ukupnaVrijednost)}
+      ${redObracun("Do sada plaćeno", placanje.doSadaPlaceno)}
+      ${redObracun("Obračunato avansa ukupno", placanje.avansObracunatUkupno)}
+      ${redObracun("Ostaje za platiti KM", placanje.ostajeZaPlatiti, true)}
+    </div>
+    <div class="blok">
+      <h3>OBRAČUN AVANSA</h3>
+      ${redObracun("Primljeno avansa KM", avans.primljeno)}
+      ${redObracun("Obračunato u prethodnim situacijama", avans.uPrethodnim)}
+      ${redObracun("Obračunato u ovoj situaciji", avans.uOvoj)}
+      ${redObracun("Ukupno obračunato avansa", avans.ukupnoObracunato)}
+      ${redObracun("Ostaje u avansu KM", avans.ostaje, true)}
+    </div>
+  </div>
+
+  ${s.napomena ? `<div class="izjava"><strong>Napomena:</strong> ${this.escape(s.napomena)}</div>` : ""}
+
+  <div class="footer">
+    ${f?.sastavioZadano ? `<div class="kontakt"><span>Kontakt osoba: ${this.escape(f.sastavioZadano)}</span></div>` : ""}
+    ${f?.podnozje ? `<div class="podnozje">${this.escape(f.podnozje)}</div>` : ""}
+  </div>
 </body>
 </html>`;
+  }
+
+  // Prva linija višerednog teksta (za kratak podnaslov firme u zaglavlju).
+  private prvaLinija(tekst: string): string {
+    return tekst.split(/\r?\n/)[0] ?? "";
   }
 
   private escape(value: string): string {

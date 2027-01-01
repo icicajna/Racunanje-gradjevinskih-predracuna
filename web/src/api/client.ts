@@ -11,6 +11,8 @@ import type {
   NormativiOpseg,
   NormativSearchRezultat,
   StabloCvor,
+  PostavkeFirmeDto,
+  UpsertPostavkeFirmeInput,
   PredracunDto,
   PredracunListItemDto,
   RacunDto,
@@ -224,6 +226,14 @@ export const api = {
         body: JSON.stringify(data),
       }),
     exportPdfUrl: (predracunId: string) => `${API_URL}/predracuni/${predracunId}/dnevnik/export/pdf`,
+  },
+
+  // Postavke firme (izdavača) - podaci za zaglavlje/podnožje računa. Može vratiti
+  // null dok firma ne popuni podatke.
+  postavke: {
+    get: () => request<PostavkeFirmeDto | null>(`/postavke-firme`),
+    upsert: (data: UpsertPostavkeFirmeInput) =>
+      request<PostavkeFirmeDto>(`/postavke-firme`, { method: "PUT", body: JSON.stringify(data) }),
   },
 
   // Prijava/odjava/promjena lozinke i "ko sam ja". Token se čuva u httpOnly

@@ -53,6 +53,8 @@ export interface PredracunResponse {
   broj: string;
   nazivObjekta: string;
   investitor: string;
+  investitorAdresa: string | null;
+  investitorId: string | null;
   datum: Date;
   koeficijent: string;
   status: StatusPredracuna;

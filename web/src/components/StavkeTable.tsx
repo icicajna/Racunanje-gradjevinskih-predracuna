@@ -1,5 +1,5 @@
 import { Fragment, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, Trash2 } from "lucide-react";
+import { Calculator, ChevronDown, ChevronUp, Trash2 } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,13 +11,14 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { AnalizaCijeneSadrzaj } from "@/components/AnalizaCijeneSadrzaj";
 import { formatKM, sentenceCase } from "@/lib/format";
 import type { PredracunDto, StavkaPredracunaDto } from "@/api/types";
 
 // Glavna tabela stavki predračuna: prikaz po grupama, uređivanje količine,
-// pomjeranje redoslijeda (strelice), brisanje (uz potvrdu) i odabir stavke
-// (klik na red) koji otvara analizu cijene u bočnom panelu.
+// pomjeranje redoslijeda (strelice), brisanje (uz potvrdu). Klik na jediničnu
+// cijenu otvara popover s raščlanom (analizom) cijene te pozicije.
 
 // Očisti fragment teksta: ukloni vodeću crticu/tačku i višak razmaka/zareza.
 function ocisti(s: string | null): string {
@@ -42,8 +43,6 @@ function detaljPozicije(s: StavkaPredracunaDto): string {
 
 interface StavkeTableProps {
   predracun: PredracunDto;
-  selectedStavkaId: string | null;
-  onSelectStavka: (id: string) => void;
   onUpdateKolicina: (stavkaId: string, kolicina: string) => void;
   onRemoveStavka: (stavkaId: string) => void;
   onReorder: (stavke: { id: string; rb: number }[]) => void;
@@ -52,8 +51,6 @@ interface StavkeTableProps {
 
 export function StavkeTable({
   predracun,
-  selectedStavkaId,
-  onSelectStavka,
   onUpdateKolicina,
   onRemoveStavka,
   onReorder,
@@ -161,12 +158,7 @@ export function StavkeTable({
               {/* Red stavke: dva reda teksta u opisu (poglavlje + grupa›operacija), */}
               {/* polje količine, cijene, i dugmad za akcije. Klik na red bira stavku. */}
               {grupa.stavke.map((s) => (
-                <TableRow
-                  key={s.id}
-                  onClick={() => onSelectStavka(s.id)}
-                  aria-selected={selectedStavkaId === s.id}
-                  className={cn("cursor-pointer", selectedStavkaId === s.id && "bg-accent/60")}
-                >
+                <TableRow key={s.id}>
                   <TableCell className="align-top text-muted-foreground">{s.rb}</TableCell>
                   <TableCell className="align-top font-mono text-xs">{s.sifra}</TableCell>
                   <TableCell>
@@ -207,7 +199,27 @@ export function StavkeTable({
                     />
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-right tabular-nums">
-                    {formatKM(s.jedinicnaCijena)}
+                    {/* Klik na cijenu otvara raščlanu (analizu) u popoveru.
+                        Isprekidana linija + ikonica kalkulatora signaliziraju da je klikabilno. */}
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 rounded-sm underline decoration-dotted decoration-muted-foreground/60 underline-offset-4 transition-colors hover:text-primary hover:decoration-primary focus-visible:text-primary focus-visible:decoration-primary"
+                          aria-label={`Analiza cijene za poziciju ${s.sifra || s.opis}`}
+                        >
+                          {formatKM(s.jedinicnaCijena)}
+                          <Calculator className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent align="end" className="w-64">
+                        <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
+                          <Calculator className="h-4 w-4 text-primary" aria-hidden="true" />
+                          Analiza cijene
+                        </div>
+                        <AnalizaCijeneSadrzaj stavka={s} />
+                      </PopoverContent>
+                    </Popover>
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-right font-medium tabular-nums">
                     {formatKM(s.ukupno)}
